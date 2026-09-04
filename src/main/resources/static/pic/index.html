@@ -1,0 +1,1235 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CreatePic · 多 AI 生图</title>
+<style>
+:root {
+  --bg: #f3f5f8;
+  --panel: rgba(255,255,255,0.8);
+  --card: #ffffff;
+  --card-strong: #f8fafc;
+  --line: #e7ebf2;
+  --text: #1f2430;
+  --muted: #707b8d;
+  --accent: #4d82ff;
+  --accent-soft: #eaf1ff;
+  --shadow: 0 10px 28px rgba(24, 39, 75, 0.08);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+  background: linear-gradient(180deg, #f4f5f8 0%, #eef2f8 100%);
+  color: var(--text);
+}
+
+button, input, textarea, select {
+  font: inherit;
+}
+
+.app-shell {
+  display: flex;
+  min-height: 100vh;
+  background: var(--bg);
+}
+
+.sidebar {
+  width: 220px;
+  background: rgba(250,252,255,0.95);
+  border-right: 1px solid var(--line);
+  padding: 18px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 8px 12px;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.brand-mark {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #7aa2ff, #4d82ff);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: 0 8px 18px rgba(77,130,255,0.26);
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nav-item {
+  border: 0;
+  background: transparent;
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  text-align: left;
+  font-size: 14px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.nav-item:hover,
+.nav-item.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.nav-icon {
+  width: 18px;
+  text-align: center;
+  font-size: 13px;
+  opacity: 0.85;
+}
+
+.side-footer {
+  margin-top: auto;
+}
+
+.main-panel {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.topbar {
+  height: 82px;
+  border-bottom: 1px solid var(--line);
+  background: rgba(255,255,255,0.72);
+  backdrop-filter: blur(12px);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 24px;
+}
+
+.topbar-item {
+  font-size: 14px;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.brand-inline {
+  font-weight: 700;
+  font-size: 18px;
+}
+
+.topbar-divider {
+  width: 1px;
+  height: 20px;
+  background: var(--line);
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.token-box,
+.chip-box {
+  background: #f3f6fa;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 9px 14px;
+  font-size: 13px;
+  color: var(--text);
+  line-height: 1;
+}
+
+.chip-box {
+  background: #e9f4ff;
+  border-color: #d9eaff;
+  color: #2d67d4;
+  font-weight: 700;
+}
+
+.chip-box span {
+  display: inline-block;
+  margin-left: 6px;
+  color: #4d82ff;
+}
+
+.toolbar-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.icon-btn.more {
+  font-size: 22px;
+  line-height: 1;
+  padding-top: 2px;
+}
+
+.content-wrap {
+  flex: 1;
+  padding: 24px;
+  overflow: auto;
+}
+
+.view {
+  min-height: 100%;
+}
+
+.board {
+  max-width: 1200px;
+  margin: 0 auto;
+  background: rgba(255,255,255,0.74);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  box-shadow: var(--shadow);
+  padding: 24px;
+}
+
+.board.narrow {
+  max-width: 980px;
+}
+
+.board-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.eyebrow {
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+
+.board-header h1 {
+  font-size: 28px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.primary-btn,
+.ghost-btn {
+  border-radius: 12px;
+  border: 0;
+  cursor: pointer;
+  transition: transform 0.15s ease, opacity 0.2s ease;
+}
+
+.primary-btn {
+  background: linear-gradient(135deg, var(--accent) 0%, #7aa2ff 100%);
+  color: #fff;
+  padding: 10px 18px;
+  font-weight: 700;
+  box-shadow: 0 12px 24px rgba(77,130,255,0.25);
+}
+
+.ghost-btn {
+  background: #fff;
+  color: var(--text);
+  border: 1px solid var(--line);
+  padding: 10px 14px;
+}
+
+.primary-btn:hover,
+.ghost-btn:hover,
+.icon-btn:hover {
+  transform: translateY(-1px);
+}
+
+.primary-btn.wide {
+  min-width: 180px;
+}
+
+.primary-btn.small,
+.ghost-btn.small {
+  padding: 8px 12px;
+  font-size: 12px;
+}
+
+.composer {
+  display: grid;
+  grid-template-columns: 1.7fr 0.9fr;
+  gap: 18px;
+  margin-bottom: 18px;
+}
+
+.left-column,
+.right-column {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+label {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+
+textarea,
+input,
+select {
+  width: 100%;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--text);
+  padding: 12px 14px;
+  font-size: 14px;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+textarea:focus,
+input:focus,
+select:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px rgba(77,130,255,0.1);
+}
+
+textarea {
+  min-height: 180px;
+  resize: vertical;
+}
+
+.quick-actions,
+.toolbar-row,
+.save-row,
+.small-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.dropzone {
+  min-height: 100%;
+  border: 1.5px dashed #d3dbec;
+  background: linear-gradient(180deg, #f9fbff 0%, #f5f8ff 100%);
+  border-radius: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  text-align: center;
+  color: var(--muted);
+  transition: all 0.2s ease;
+  cursor: pointer;
+}
+
+.dropzone.drag,
+.dropzone:hover {
+  border-color: var(--accent);
+  background: #edf4ff;
+}
+
+.dz-icon {
+  font-size: 30px;
+  color: var(--accent);
+  line-height: 1;
+  margin-bottom: 10px;
+}
+
+.dz-preview {
+  display: none;
+  margin-top: 10px;
+  width: 100%;
+}
+
+.dropzone.has-file .dz-preview { display: block; }
+.dropzone.has-file .dz-hint,
+.dropzone.has-file .dz-icon { display: none; }
+
+.dz-preview img {
+  max-height: 110px;
+  max-width: 100%;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  display: block;
+  margin: 0 auto;
+}
+
+.dz-clear {
+  display: inline-block;
+  margin-top: 14px;
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.panel-card {
+  margin-top: 16px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 16px;
+}
+
+.panel-card h2 {
+  font-size: 16px;
+  margin-bottom: 12px;
+}
+
+.prompt-grid {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 12px;
+  align-items: end;
+}
+
+.prompt-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.translate-wrap {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding-bottom: 10px;
+}
+
+.row-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.field label {
+  margin-bottom: 6px;
+}
+
+.tip-text {
+  color: #2c8a5c;
+  font-size: 12px;
+  min-height: 18px;
+}
+
+.result {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+  margin-top: 18px;
+}
+
+.item {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 12px;
+  box-shadow: 0 8px 18px rgba(18, 26, 42, 0.04);
+}
+
+.item h3 {
+  font-size: 13px;
+  color: var(--accent);
+  margin-bottom: 8px;
+}
+
+.item img {
+  display: block;
+  width: 100%;
+  border-radius: 12px;
+  background: #f5f7fb;
+}
+
+.item .err {
+  background: #fff1f2;
+  border: 1px solid #ffdfe3;
+  color: #b23446;
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 12px;
+}
+
+.dl {
+  display: inline-block;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--accent);
+  text-decoration: none;
+  font-weight: 700;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+th, td {
+  border: 1px solid var(--line);
+  padding: 10px 12px;
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  background: #f7f9fd;
+  color: var(--muted);
+}
+
+.status-on { color: #1d9b66; font-weight: 700; }
+.status-off { color: var(--muted); }
+.empty { color: var(--muted); text-align: center; padding: 24px; }
+.btn-group { display: flex; gap: 6px; flex-wrap: wrap; }
+.sm { padding: 6px 10px; font-size: 12px; }
+.danger { background: #fff; border: 1px solid #f4c7c7; color: #d65b5b; }
+.ghost { background: #fff; color: var(--text); border: 1px solid var(--line); }
+
+@media (max-width: 900px) {
+  .composer,
+  .prompt-grid,
+  .row-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .topbar {
+    flex-wrap: wrap;
+    height: auto;
+    padding: 14px 16px;
+  }
+
+  .toolbar-actions {
+    margin-left: 0;
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+</style>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-mark">C</div>
+        <span>CreatePic</span>
+      </div>
+
+      <nav class="nav">
+        <button class="nav-item active" type="button" data-view="generate" onclick="showView('generate')">
+          <span class="nav-icon">🖼️</span>
+          <span>生图</span>
+        </button>
+        <button class="nav-item" type="button" data-view="config" onclick="showView('config')">
+          <span class="nav-icon">⚙️</span>
+          <span>API 配置</span>
+        </button>
+      </nav>
+    </aside>
+
+    <main class="main-panel">
+      <header class="topbar">
+        <div class="topbar-item brand-inline">CreatePic</div>
+        <div class="topbar-divider"></div>
+        <div class="topbar-item muted">原图 + 需求 → 生成提示词 → 多 AI 生图</div>
+      </header>
+
+      <div class="content-wrap">
+        <section id="view-generate" class="view active">
+          <div class="board">
+            <div class="board-header">
+              <div>
+                <div class="eyebrow">图像工作台</div>
+                <h1>生成图片</h1>
+              </div>
+            </div>
+
+            <div class="panel-card" style="margin-top:0;margin-bottom:16px;">
+              <h2>📦 商品档案</h2>
+              <div class="row-grid">
+                <div class="field">
+                  <label>选择商品</label>
+                  <select id="p_select" onchange="selectProfile()"></select>
+                </div>
+                <div class="field">
+                  <label>商品名称</label>
+                  <input type="text" id="p_name" placeholder="如：爆炸盐沐浴球">
+                </div>
+                <div class="field">
+                  <label>分类</label>
+                  <input type="text" id="p_category" placeholder="如：个护清洁">
+                </div>
+                <div class="field">
+                  <label>核心卖点</label>
+                  <input type="text" id="p_points" placeholder="如：彩色泡泡,香氛,一盒12颗">
+                </div>
+                <div class="field">
+                  <label>目标人群</label>
+                  <input type="text" id="p_audience" placeholder="如：家长买给孩子用">
+                </div>
+                <div class="field">
+                  <label>场景</label>
+                  <input type="text" id="p_scene" placeholder="如：白底 / 场景 / 渐变">
+                </div>
+                <div class="field">
+                  <label>风格</label>
+                  <input type="text" id="p_style" placeholder="如：高级 / 简约 / 国风 / 插画">
+                </div>
+                <div class="field">
+                  <label>比例</label>
+                  <input type="text" id="p_ratio" value="1:1">
+                </div>
+              </div>
+              <div class="save-row">
+                <span id="profileSummary" style="font-size:13px;color:var(--muted);flex:1;">📦 商品信息</span>
+                <button class="ghost-btn small" type="button" onclick="newProfile()">＋ 新建</button>
+                <button class="ghost-btn small danger" type="button" onclick="delProfile()">删除</button>
+                <button class="primary-btn small" type="button" onclick="saveProfile()">保存商品</button>
+                <span id="profileTip" class="tip-text"></span>
+              </div>
+            </div>
+
+            <div class="composer">
+              <div class="left-column">
+                <label>你的灵感</label>
+                <textarea id="req" placeholder="描述你想生成的内容，风格、场景、细节都可以直接写上…"></textarea>
+
+                <label>风格</label>
+                <input type="text" id="style" placeholder="如：写实、动漫、复古、电影感">
+
+                <div class="quick-actions">
+                  <button class="ghost-btn" type="button" onclick="useTpl('商品主图')">商品主图</button>
+                  <button class="ghost-btn" type="button" onclick="useTpl('参考风格')">参考风格</button>
+                  <button class="ghost-btn" type="button" onclick="useTpl('爆款复刻')">爆款复刻</button>
+                </div>
+              </div>
+
+              <div class="right-column">
+                <div class="dropzone" id="dz">
+                  <div class="dz-icon">＋</div>
+                  <div class="dz-hint">拖入图片 / 点击上传 / 粘贴</div>
+                  <div class="dz-preview" id="dzPreviews"></div>
+                  <div class="dz-clear-wrap"><span class="dz-clear" onclick="clearImg()">清空</span></div>
+                  <input type="file" id="img" accept="image/*" multiple style="display:none">
+                </div>
+              </div>
+            </div>
+
+            <div class="toolbar-row">
+              <button id="btn" class="primary-btn wide" type="button" onclick="go()">生成提示词</button>
+              <button class="ghost-btn" type="button" onclick="toggleAgent()">Agent 规则</button>
+              <button class="ghost-btn" type="button" onclick="toggleWorkflowMd()">工作流</button>
+            </div>
+
+            <div class="panel-card" id="agentCard" style="display:none;">
+              <label>图片分析规则</label>
+              <textarea id="agentRule" rows="5" placeholder="例如：先分析画面中的关键元素与风格，再结合场景与需求生成更贴近目标的提示词"></textarea>
+              <div class="save-row">
+                <button class="ghost-btn" type="button" onclick="saveAgent()">保存规则</button>
+                <span id="agentTip" class="tip-text"></span>
+              </div>
+            </div>
+
+            <div class="panel-card" id="mdCard" style="display:none;">
+              <div class="save-row">
+                <label>工作流说明</label>
+                <div class="small-actions">
+                  <button class="ghost-btn" type="button" onclick="saveWorkflow()">保存</button>
+                  <button class="ghost-btn" type="button" onclick="downloadMd()">下载</button>
+                </div>
+              </div>
+              <textarea id="mdContent" rows="8"></textarea>
+            </div>
+
+            <div class="panel-card" id="promptCard" style="display:none;">
+              <div class="prompt-grid">
+                <div class="prompt-block">
+                  <label>中文提示词</label>
+                  <textarea id="promptZh" rows="4" oninput="syncHeights()"></textarea>
+                  <button class="ghost-btn small" type="button" onclick="copyText('promptZh')">复制中文</button>
+                </div>
+                <div class="translate-wrap">
+                  <button class="primary-btn small" type="button" onclick="translateToEn()">⇄ 翻译</button>
+                </div>
+                <div class="prompt-block">
+                  <label>英文提示词</label>
+                  <textarea id="promptEn" rows="4" oninput="syncHeights()"></textarea>
+                  <button class="ghost-btn small" type="button" onclick="copyText('promptEn')">复制英文</button>
+                </div>
+              </div>
+              <button class="primary-btn" type="button" onclick="genPic()" style="margin-top:12px;">用此提示词生图</button>
+            </div>
+
+            <div class="result" id="result"></div>
+          </div>
+        </section>
+
+        <section id="view-config" class="view" style="display:none;">
+          <div class="board narrow">
+            <div class="board-header">
+              <div>
+                <div class="eyebrow">配置</div>
+                <h1>API 配置</h1>
+              </div>
+            </div>
+            <div class="panel-card">
+              <h2>新增 API</h2>
+              <div class="row-grid">
+                <div class="field">
+                  <label>名称</label>
+                  <input type="text" id="n_name" placeholder="如：即梦 Seedream">
+                </div>
+                <div class="field">
+                  <label>类型</label>
+                  <select id="n_type" onchange="syncModelSelect()">
+                    <option value="analyze">图片分析 API</option>
+                    <option value="generate" selected>生图 API</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>模型</label>
+                  <select id="n_model">
+                    <option value="jimeng">即梦 Seedream</option>
+                    <option value="doubao">豆包 Seedream3.0</option>
+                    <option value="tongyi">通义万相</option>
+                    <option value="qianfan">文心一格</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>API Key</label>
+                  <input type="password" id="n_key" placeholder="粘贴 Key">
+                </div>
+              </div>
+              <button class="primary-btn" type="button" onclick="addApi()">添加</button>
+            </div>
+            <div class="panel-card">
+              <h2>API 列表</h2>
+              <table id="apiTable">
+                <thead>
+                  <tr>
+                    <th>名称</th><th>类型</th><th>模型</th><th>API Key</th><th>状态</th><th>操作</th>
+                  </tr>
+                </thead>
+                <tbody id="apiBody">
+                  <tr><td colspan="6" class="empty">加载中…</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+<script>
+/* ========== 菜单 / 视图切换 ========== */
+const menuAI = document.getElementById('menuAI');
+const subAI = document.getElementById('subAI');
+function toggleSidebar() {
+  const sb = document.getElementById('sidebar');
+  if (sb) sb.classList.toggle('collapsed');
+}
+if (menuAI && subAI) {
+  menuAI.addEventListener('click', () => {
+    menuAI.classList.toggle('open');
+    subAI.classList.toggle('open');
+  });
+  document.querySelectorAll('.sub li').forEach(li => {
+    li.addEventListener('click', () => showView(li.dataset.view));
+  });
+}
+function showView(v) {
+  document.querySelectorAll('.view').forEach(s => s.style.display = 'none');
+  const target = document.getElementById('view-' + v);
+  if (target) target.style.display = 'block';
+  document.querySelectorAll('.nav-item[data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === v));
+  if (v === 'config') loadApis();
+}
+
+/* ========== 快捷模板：一键填充灵感 ========== */
+const TPL_PRESETS = {
+  '商品主图': '生成白底图、场景图、卖点图三张主图套图',
+  '参考风格': '参考上传图片的风格与光影，生成同风格商品图',
+  '爆款复刻': '复刻参考图的视觉风格，保留氛围，替换为当前商品主体'
+};
+function useTpl(name) {
+  const v = TPL_PRESETS[name] || '';
+  if (!v) return;
+  document.getElementById('req').value = v;
+  document.getElementById('req').focus();
+}
+
+/* ========== 通用请求 ========== */
+async function api(url, method, body) {
+  const opt = { method };
+  if (body) { opt.headers = { 'Content-Type': 'application/json' }; opt.body = JSON.stringify(body); }
+  const r = await fetch(url, opt);
+  const t = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(t.error || ('请求失败 ' + r.status));
+  return t;
+}
+
+/* ========== 多AI生图：先生成提示词，再生图 ========== */
+async function go() {
+  const btn = document.getElementById('btn');
+  const req = document.getElementById('req').value.trim();
+  const fd = new FormData();
+  fd.append('requirement', req || '');
+  const style = document.getElementById('style').value.trim();
+  if (style) fd.append('style', style);
+  imgFiles.forEach(f => fd.append('image', f));
+
+  btn.disabled = true; btn.textContent = '生成提示词中…';
+  document.getElementById('result').innerHTML = '';
+  document.getElementById('promptCard').style.display = 'none';
+  try {
+    const resp = await fetch('/api/pic/prompt', { method: 'POST', body: fd });
+    const data = await resp.json();
+    if (data.error) {
+      document.getElementById('result').innerHTML = '<div class="err" style="grid-column:1/-1">' + data.error + '</div>';
+      return;
+    }
+    document.getElementById('promptCard').style.display = 'block';
+    document.getElementById('promptZh').value = data.zh || '';
+    document.getElementById('promptEn').value = data.en || '';
+    syncHeights();
+  } catch (e) {
+    document.getElementById('result').innerHTML = '<div class="err" style="grid-column:1/-1">请求失败：' + e.message + '</div>';
+  } finally {
+    btn.disabled = false; btn.textContent = '✨ 生成提示词';
+  }
+}
+
+async function genPic() {
+  const en = document.getElementById('promptEn').value.trim();
+  if (!en) { alert('请先生成提示词'); return; }
+  const btn = document.querySelector('#promptCard button[onclick="genPic()"]');
+  const fd = new FormData();
+  fd.append('prompt', en);
+  imgFiles.forEach(f => fd.append('image', f));
+
+  btn.disabled = true; btn.textContent = '生图中…';
+  document.getElementById('result').innerHTML = '';
+  try {
+    const resp = await fetch('/api/pic/generate', { method: 'POST', body: fd });
+    const data = await resp.json();
+    if (data.error) {
+      document.getElementById('result').innerHTML = '<div class="err" style="grid-column:1/-1">' + data.error + '</div>';
+    } else {
+      render(data.results);
+    }
+  } catch (e) {
+    document.getElementById('result').innerHTML = '<div class="err" style="grid-column:1/-1">请求失败：' + e.message + '</div>';
+  } finally {
+    btn.disabled = false; btn.textContent = '🖼️ 用此提示词生图';
+  }
+}
+
+function copyText(id) {
+  const t = document.getElementById(id);
+  t.select();
+  navigator.clipboard.writeText(t.value).catch(() => t.focus());
+}
+
+function syncHeights() {
+  const zh = document.getElementById('promptZh');
+  const en = document.getElementById('promptEn');
+  zh.style.height = 'auto';
+  en.style.height = 'auto';
+  const h = Math.max(zh.scrollHeight, en.scrollHeight);
+  zh.style.height = h + 'px';
+  en.style.height = h + 'px';
+}
+
+async function translateToEn() {
+  const zh = document.getElementById('promptZh').value.trim();
+  if (!zh) { alert('请先填写中文提示词'); return; }
+  const btn = document.querySelector('#promptCard button[onclick="translateToEn()"]');
+  btn.disabled = true; btn.textContent = '翻译中…';
+  try {
+    const data = await api('/api/pic/translate', 'POST', { zh: zh });
+    if (data.error) {
+      alert('翻译失败：' + data.error);
+    } else {
+      document.getElementById('promptEn').value = data.en || '';
+      syncHeights();
+    }
+  } catch (e) { alert('翻译失败：' + e.message); }
+  finally {
+    btn.disabled = false; btn.textContent = '⇄ 翻译';
+  }
+}
+
+function render(results) {
+  const box = document.getElementById('result');
+  box.innerHTML = '';
+  results.forEach(r => {
+    const div = document.createElement('div');
+    div.className = 'item';
+    const h = document.createElement('h3');
+    h.textContent = r.provider;
+    div.appendChild(h);
+    if (r.error) {
+      const e = document.createElement('div');
+      e.className = 'err';
+      e.textContent = '失败：' + r.error;
+      div.appendChild(e);
+    } else {
+      const img = document.createElement('img');
+      img.src = r.image; img.alt = r.provider;
+      div.appendChild(img);
+      const a = document.createElement('a');
+      a.className = 'dl';
+      a.href = r.image;
+      a.download = r.provider + '_' + Date.now() + '.png';
+      a.textContent = '⬇ 下载到本地';
+      div.appendChild(a);
+    }
+    box.appendChild(div);
+  });
+}
+
+/* ========== 上传区：多图 点击 / 拖拽 / 粘贴 ========== */
+const dz = document.getElementById('dz');
+const imgInput = document.getElementById('img');
+const dzPreviews = document.getElementById('dzPreviews');
+let imgFiles = [];
+
+function addFiles(files) {
+  Array.from(files).forEach(f => {
+    if (f.type.startsWith('image/')) imgFiles.push(f);
+  });
+  renderPreviews();
+}
+
+function renderPreviews() {
+  dzPreviews.innerHTML = '';
+  imgFiles.forEach((f, i) => {
+    const url = URL.createObjectURL(f);
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'display:inline-block;position:relative;margin:4px';
+    const img = document.createElement('img');
+    img.src = url;
+    img.style.cssText = 'height:56px;border-radius:6px;border:1px solid #eee;display:block';
+    const x = document.createElement('span');
+    x.textContent = '✕';
+    x.style.cssText = 'position:absolute;top:-6px;right:-6px;background:#d44;color:#fff;border-radius:50%;width:16px;height:16px;line-height:16px;font-size:10px;cursor:pointer;text-align:center';
+    x.title = '移除这张';
+    x.onclick = () => { imgFiles.splice(i, 1); renderPreviews(); };
+    wrap.appendChild(img);
+    wrap.appendChild(x);
+    dzPreviews.appendChild(wrap);
+  });
+  dz.classList.toggle('has-file', imgFiles.length > 0);
+}
+
+function clearImg() { imgFiles = []; renderPreviews(); }
+
+imgInput.addEventListener('change', () => addFiles(imgInput.files));
+
+dz.addEventListener('click', e => {
+  if (e.target.classList.contains('dz-clear') || e.target.closest('#dzPreviews')) return;
+  imgInput.click();
+});
+
+['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('drag'); }));
+['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('drag'); }));
+
+dz.addEventListener('drop', e => {
+  addFiles(e.dataTransfer.files);
+});
+
+document.addEventListener('paste', e => {
+  const items = e.clipboardData && e.clipboardData.items;
+  if (!items) return;
+  const pics = [];
+  for (const it of items) {
+    if (it.type.startsWith('image/')) {
+      const file = it.getAsFile();
+      if (file) pics.push(file);
+    }
+  }
+  if (pics.length) addFiles(pics);
+});
+
+/* ========== API 配置 ========== */
+const TYPE_NAMES = { analyze: '图片分析', generate: '生图' };
+const MODEL_NAMES = { analyze: '图片分析', jimeng: '即梦 Seedream', doubao: '豆包 Seedream3.0', tongyi: '通义万相', qianfan: '文心一格' };
+
+function syncModelSelect() {
+  const type = document.getElementById('n_type').value;
+  const sel = document.getElementById('n_model');
+  sel.innerHTML = '';
+  const opts = type === 'analyze'
+    ? [['analyze', '图片分析']]
+    : [['jimeng', '即梦 Seedream'], ['doubao', '豆包 Seedream3.0'], ['tongyi', '通义万相'], ['qianfan', '文心一格']];
+  opts.forEach(([v, t]) => {
+    const o = document.createElement('option');
+    o.value = v; o.textContent = t;
+    sel.appendChild(o);
+  });
+}
+
+async function loadApis() {
+  try {
+    const list = await api('/api/pic/config/apis', 'GET');
+    renderApis(list);
+  } catch (e) {
+    document.getElementById('apiBody').innerHTML = '<tr><td colspan="6" class="empty">加载失败：' + e.message + '</td></tr>';
+  }
+}
+
+function renderApis(list) {
+  const tb = document.getElementById('apiBody');
+  if (!list.length) {
+    tb.innerHTML = '<tr><td colspan="6" class="empty">还没有配置 API，先在上方添加</td></tr>';
+    return;
+  }
+  tb.innerHTML = '';
+  list.forEach(a => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><input type="text" value="${esc(a.name)}" data-f="name" data-id="${a.id}"></td>
+      <td>${TYPE_NAMES[a.type] || a.type}</td>
+      <td>${MODEL_NAMES[a.provider] || a.provider}</td>
+      <td><input type="password" value="${esc(a.apiKey)}" placeholder="留空则保留原 Key" data-f="key" data-id="${a.id}"></td>
+      <td class="${a.enabled ? 'status-on' : 'status-off'}">${a.enabled ? '● 启用中' : '○ 已停用'}</td>
+      <td><div class="btn-group">
+        <button class="sm" onclick="saveRow('${a.id}')">保存</button>
+        <button class="sm ghost" onclick="toggle('${a.id}', ${!a.enabled})">${a.enabled ? '停用' : '启用'}</button>
+        <button class="sm danger" onclick="del('${a.id}')">删除</button>
+      </div></td>`;
+    tb.appendChild(tr);
+  });
+}
+
+function esc(s) { return (s || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); }
+
+async function addApi() {
+  const name = document.getElementById('n_name').value.trim();
+  const type = document.getElementById('n_type').value;
+  const provider = document.getElementById('n_model').value;
+  const key = document.getElementById('n_key').value.trim();
+  if (!name) { alert('请填写名称'); return; }
+  if (!key) { alert('请粘贴 API Key'); return; }
+  try {
+    await api('/api/pic/config/apis', 'POST', { name, type, provider, apiKey: key, enabled: true });
+    document.getElementById('n_name').value = '';
+    document.getElementById('n_key').value = '';
+    loadApis();
+    alert('已添加');
+  } catch (e) { alert('添加失败：' + e.message); }
+}
+
+async function saveRow(id) {
+  const name = document.querySelector(`[data-f="name"][data-id="${id}"]`).value.trim();
+  const key = document.querySelector(`[data-f="key"][data-id="${id}"]`).value.trim();
+  try {
+    await api('/api/pic/config/apis/' + id, 'PUT', { name, apiKey: key });
+    loadApis();
+  } catch (e) { alert('保存失败：' + e.message); }
+}
+
+async function toggle(id, enable) {
+  try {
+    await api('/api/pic/config/apis/' + id + (enable ? '/enable' : '/disable'), 'POST');
+    loadApis();
+  } catch (e) { alert('操作失败：' + e.message); }
+}
+
+async function del(id) {
+  if (!confirm('确定删除这条 API 配置？')) return;
+  try {
+    await api('/api/pic/config/apis/' + id, 'DELETE');
+    loadApis();
+  } catch (e) { alert('删除失败：' + e.message); }
+}
+
+/* ========== 商品基本信息（多商品） ========== */
+let currentProfileId = null;
+
+async function loadProfiles() {
+  const sel = document.getElementById('p_select');
+  if (!sel) return;
+  try {
+    const store = await api('/api/pic/profiles', 'GET');
+    sel.innerHTML = '';
+    store.items.forEach(p => {
+      const o = document.createElement('option');
+      o.value = p.id;
+      o.textContent = p.productName || '(未命名)';
+      sel.appendChild(o);
+    });
+    if (store.items.length === 0) {
+      newProfile();
+    } else {
+      const curId = store.currentId || store.items[0].id;
+      const cur = store.items.find(i => i.id === curId) || store.items[0];
+      sel.value = cur.id;
+      currentProfileId = cur.id;
+      fillForm(cur);
+    }
+  } catch (e) { alert('加载商品失败：' + e.message); }
+}
+
+function fillForm(p) {
+  if (!p) return;
+  document.getElementById('p_name').value = p.productName || '';
+  document.getElementById('p_category').value = p.category || '';
+  document.getElementById('p_points').value = p.sellingPoints || '';
+  document.getElementById('p_audience').value = p.targetAudience || '';
+  document.getElementById('p_scene').value = p.scene || '';
+  document.getElementById('p_style').value = p.style || '';
+  document.getElementById('p_ratio').value = p.ratio || '1:1';
+  updateSummary(p.productName);
+}
+
+function updateSummary(name) {
+  document.getElementById('profileSummary').textContent =
+    '📦 ' + (name && name.trim() ? name : '商品信息');
+}
+
+function newProfile() {
+  currentProfileId = null;
+  ['p_name', 'p_category', 'p_points', 'p_audience'].forEach(i => document.getElementById(i).value = '');
+  document.getElementById('p_scene').value = '';
+  document.getElementById('p_style').value = '';
+  document.getElementById('p_ratio').value = '1:1';
+  updateSummary('');
+  document.getElementById('p_name').focus();
+}
+
+async function selectProfile() {
+  const id = document.getElementById('p_select').value;
+  if (!id) return;
+  try {
+    const p = await api('/api/pic/profiles/' + id + '/select', 'POST');
+    currentProfileId = id;
+    fillForm(p);
+  } catch (e) { alert('切换失败：' + e.message); }
+}
+
+async function saveProfile() {
+  const name = document.getElementById('p_name').value.trim();
+  if (!name) { alert('商品名称不能为空'); document.getElementById('p_name').focus(); return; }
+  const body = {
+    productName: name,
+    category: document.getElementById('p_category').value.trim(),
+    sellingPoints: document.getElementById('p_points').value.trim(),
+    targetAudience: document.getElementById('p_audience').value.trim(),
+    scene: document.getElementById('p_scene').value,
+    style: document.getElementById('p_style').value,
+    ratio: document.getElementById('p_ratio').value,
+  };
+  try {
+    if (currentProfileId) {
+      await api('/api/pic/profiles/' + currentProfileId, 'PUT', body);
+    } else {
+      const saved = await api('/api/pic/profiles', 'POST', body);
+      currentProfileId = saved.id;
+    }
+    const t = document.getElementById('profileTip');
+    t.textContent = '✓ 已保存';
+    setTimeout(() => t.textContent = '', 2000);
+    loadProfiles();
+  } catch (e) { alert('保存失败：' + e.message); }
+}
+
+async function delProfile() {
+  if (!currentProfileId) return;
+  if (!confirm('确定删除当前商品？')) return;
+  try {
+    await api('/api/pic/profiles/' + currentProfileId, 'DELETE');
+    currentProfileId = null;
+    loadProfiles();
+  } catch (e) { alert('删除失败：' + e.message); }
+}
+
+/* ========== Agent 规则 ========== */
+function toggleAgent() {
+  const c = document.getElementById('agentCard');
+  c.style.display = c.style.display === 'none' ? 'block' : 'none';
+  if (c.style.display === 'block' && !document.getElementById('agentRule').value) {
+    loadAgent();
+  }
+}
+
+async function loadAgent() {
+  try {
+    const a = await api('/api/pic/agent', 'GET');
+    document.getElementById('agentRule').value = a.rule || '';
+  } catch (e) {}
+}
+
+async function saveAgent() {
+  try {
+    await api('/api/pic/agent', 'PUT', { rule: document.getElementById('agentRule').value });
+    const t = document.getElementById('agentTip');
+    t.textContent = '✓ 已保存';
+    setTimeout(() => t.textContent = '', 2000);
+  } catch (e) { alert('保存失败：' + e.message); }
+}
+
+function toggleWorkflowMd() {
+  const c = document.getElementById('mdCard');
+  const willShow = c.style.display === 'none';
+  c.style.display = willShow ? 'block' : 'none';
+  if (willShow) {
+    api('/api/pic/workflow', 'GET')
+      .then(data => { document.getElementById('mdContent').value = data.md || ''; })
+      .catch(e => { document.getElementById('mdContent').value = '加载失败：' + e.message; });
+  }
+}
+
+async function saveWorkflow() {
+  try {
+    await api('/api/pic/workflow', 'PUT', { md: document.getElementById('mdContent').value });
+    alert('已保存到 data/workflow.md');
+  } catch (e) { alert('保存失败：' + e.message); }
+}
+
+function downloadMd() {
+  const content = document.getElementById('mdContent').value;
+  const blob = new Blob([content], { type: 'text/markdown' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'Agent_工作流.md';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+/* 初始：默认生图视图，模型下拉初始化 */
+syncModelSelect();
+loadProfiles();
+loadAgent();
+</script>
+</body>
+</html>

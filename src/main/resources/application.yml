@@ -1,0 +1,74 @@
+server:
+  port: 8080
+
+spring:
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 60MB
+  application:
+    name: createpic
+
+app:
+  # 临时工作目录（上传的原图、生成的图片都放这里）
+  work-dir: ./data
+  # 四套 AI 提供方配置（按实际填写，key 放环境变量更安全）
+  providers:
+    # 图片分析 API（DeepSeek 视觉模型：可看图生成提示词）
+    analyze:
+      enabled: false
+      api-key: ${ANALYZE_API_KEY:}
+      base-url: https://api.deepseek.com
+      model: deepseek-v4-flash-vision-exp
+      # 禁用推理模式：推理模型会把内容塞进 reasoning_content 导致 content 为空，这里强制直接输出
+      disable-thinking: true
+      # 翻译用非推理模型（推理模型会把内容放进 reasoning_content，译文不干净）
+      translate-model: deepseek-chat
+      type: analyze
+    # ① 即梦 Seedream（字节，走火山方舟 API）
+    jimeng:
+      enabled: false
+      api-key: ${JIMENG_API_KEY:}
+      base-url: https://ark.cn-beijing.volces.com
+      model: doubao-seedream-3-0-i2i-t2i
+      type: ark
+    # ② 豆包 Seedream 3.0（字节，走火山方舟 API）
+    doubao:
+      enabled: false
+      api-key: ${DOUBAO_API_KEY:}
+      base-url: https://ark.cn-beijing.volces.com
+      model: doubao-seedream-3-0-t2i
+      type: ark
+    # ③ 通义万相（阿里 DashScope）
+    tongyi:
+      enabled: false
+      api-key: ${TONGYI_API_KEY:}
+      base-url: https://dashscope.aliyuncs.com
+      model: wanx2.1-t2i-turbo
+      type: tongyi
+    # ④ 文心一格（百度智能云，api-key 填 API_KEY:SECRET_KEY）
+    qianfan:
+      enabled: false
+      api-key: ${QIANFAN_API_KEY:}
+      base-url: https://aip.baidubce.com
+      model: ernie-image-v2
+      type: qianfan
+
+# 极画（复刻）模块配置
+jihua:
+  # 工作目录：上传图、生成图、任务/积分数据都放这里
+  work-dir: ./data/jihua
+  # 可选：真实生图接口（OpenAI 兼容），不配置则用本地占位图兜底
+  provider:
+    url: ${JIHUA_PROVIDER_URL:}
+    key: ${JIHUA_PROVIDER_KEY:}
+    model: ${JIHUA_PROVIDER_MODEL:}
+
+# 文字中转站（电脑输入 → 手机复制）配置
+zzz:
+  work-dir: ./data/zzz
+
+logging:
+  level:
+    com.createpic: info
+    com.jihuapic: info

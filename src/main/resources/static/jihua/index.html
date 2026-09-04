@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>极画 · AI 电商图</title>
+<style>
+  :root {
+    --accent: #6d5df6;
+    --accent2: #4f8df7;
+    --grad: linear-gradient(135deg, #6d5df6 0%, #4f8df7 100%);
+    --ink: #20233a;
+    --ink2: #6b7186;
+    --line: #e8eaf6;
+    --radius: 18px;
+    --shadow: 0 10px 34px rgba(78, 84, 200, .10);
+    --gold: #b08a2e;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; color: var(--ink); background: linear-gradient(160deg, #f8f8ff 0%, #eef0fe 45%, #eaf2ff 100%); min-height: 100vh; }
+  .app { display: flex; min-height: 100vh; }
+
+  /* ===== 左侧菜单 ===== */
+  .sidebar { width: 232px; background: rgba(255,255,255,.82); backdrop-filter: blur(14px); border-right: 1px solid var(--line); flex-shrink: 0; position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; padding: 20px 14px; overflow-y: auto; }
+  .brand { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 900; padding: 4px 10px 16px; }
+  .brand .logo { width: 34px; height: 34px; border-radius: 10px; background: var(--grad); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+  .brand .grad { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .points-chip { margin: 0 6px 14px; padding: 10px 12px; border-radius: 12px; background: linear-gradient(135deg,#eef0ff,#e8f1ff); display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 700; color: var(--accent); }
+  .nav-group { margin-bottom: 14px; }
+  .nav-label { font-size: 11px; color: #9aa0b4; padding: 6px 10px; letter-spacing: 1px; }
+  .nav-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 11px; cursor: pointer; font-size: 13.5px; color: var(--ink2); transition: all .15s; }
+  .nav-item:hover { background: #f1f2fb; color: var(--ink); }
+  .nav-item.active { background: var(--grad); color: #fff; box-shadow: 0 6px 16px rgba(91,92,240,.30); }
+  .nav-item .em { width: 20px; text-align: center; }
+
+  /* ===== 主区 ===== */
+  .content { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .topbar { display: flex; align-items: center; justify-content: space-between; padding: 16px 28px; position: sticky; top: 0; z-index: 10; background: rgba(248,248,255,.8); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
+  .topbar .title { font-size: 17px; font-weight: 800; }
+  .topbar .actions { display: flex; align-items: center; gap: 10px; }
+  .chip { display: flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px; background: #fff; border: 1px solid var(--line); font-size: 13px; font-weight: 600; }
+  .chip b { color: var(--accent); }
+  button { padding: 10px 20px; background: var(--grad); color: #fff; border: 0; border-radius: 11px; font-size: 14px; font-weight: 600; cursor: pointer; transition: transform .12s, box-shadow .12s, opacity .12s; box-shadow: 0 8px 20px rgba(91,92,240,.25); }
+  button:hover { transform: translateY(-1px); }
+  button:disabled { background: #b9bcf0; cursor: wait; box-shadow: none; transform: none; }
+  button.ghost { background: #fff; color: var(--accent); border: 1px solid #d9dbf5; box-shadow: none; }
+  button.gold { background: linear-gradient(135deg,#f6c95e,#e8a53a); box-shadow: 0 8px 18px rgba(232,165,58,.3); }
+  button.sm { padding: 6px 13px; font-size: 12px; border-radius: 9px; }
+
+  main { flex: 1; padding: 24px 28px 60px; }
+  .card { background: #fff; border-radius: var(--radius); padding: 20px 22px; box-shadow: var(--shadow); border: 1px solid var(--line); margin-bottom: 18px; }
+  h1 { font-size: 20px; margin-bottom: 4px; }
+  .sub { color: var(--ink2); font-size: 13px; margin-bottom: 14px; }
+
+  /* Hero */
+  .hero { position: relative; overflow: hidden; border-radius: 22px; background: linear-gradient(135deg, #ffffff 0%, #f1f1ff 100%); border: 1px solid var(--line); box-shadow: var(--shadow); padding: 36px 36px 30px; margin-bottom: 20px; }
+  .hero .blob { position: absolute; border-radius: 50%; filter: blur(70px); opacity: .5; pointer-events: none; }
+  .hero .b1 { width: 260px; height: 260px; background: #c9b8ff; top: -90px; right: -40px; }
+  .hero .b2 { width: 220px; height: 220px; background: #a8d0ff; bottom: -100px; right: 160px; }
+  .hero .b3 { width: 200px; height: 200px; background: #ffd9ec; bottom: -80px; left: -60px; }
+  .hero-tag { display: inline-block; padding: 5px 13px; border-radius: 999px; background: linear-gradient(135deg,#eef0ff,#e8f1ff); color: var(--accent); font-size: 12px; font-weight: 700; margin-bottom: 12px; }
+  .hero h2 { font-size: 30px; font-weight: 900; line-height: 1.25; position: relative; }
+  .hero h2 .grad { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .hero .sub { position: relative; max-width: 640px; line-height: 1.7; }
+
+  /* 工具卡片 */
+  .grid { display: grid; gap: 16px; }
+  .grid.tools { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+  .tool-card { background: #fff; border-radius: var(--radius); border: 1px solid var(--line); box-shadow: var(--shadow); padding: 18px; cursor: pointer; transition: transform .15s, box-shadow .15s; }
+  .tool-card:hover { transform: translateY(-4px); box-shadow: 0 16px 40px rgba(78,84,200,.16); }
+  .tool-card .em { font-size: 26px; }
+  .tool-card h3 { font-size: 14.5px; margin: 10px 0 4px; }
+  .tool-card p { font-size: 12px; color: var(--ink2); line-height: 1.55; }
+  .tool-card .cost { display: inline-block; margin-top: 10px; font-size: 11px; padding: 3px 9px; border-radius: 999px; background: #f1f2fb; color: var(--accent); font-weight: 700; }
+
+  /* 表单 */
+  label { display: block; font-size: 13px; color: var(--ink2); margin: 12px 0 5px; font-weight: 500; }
+  input[type=text], textarea, select { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 14px; color: var(--ink); background: #fbfbfe; outline: none; }
+  input:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(91,92,240,.12); background: #fff; }
+  .dropzone { border: 2px dashed #cdd1f0; border-radius: 14px; padding: 22px 14px; text-align: center; color: var(--ink2); font-size: 13px; cursor: pointer; background: #fafbff; transition: all .2s; }
+  .dropzone:hover, .dropzone.drag { border-color: var(--accent); background: #eef0ff; }
+  .dropzone .dz-icon { font-size: 28px; }
+  .previews { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .previews .pv { position: relative; }
+  .previews img { height: 64px; border-radius: 8px; border: 1px solid var(--line); display: block; }
+  .previews .x { position: absolute; top: -6px; right: -6px; background: #e05260; color: #fff; width: 17px; height: 17px; border-radius: 50%; font-size: 10px; line-height: 17px; text-align: center; cursor: pointer; }
+
+  /* 结果 */
+  .results { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; margin-top: 14px; }
+  .res { background: #fff; border-radius: var(--radius); padding: 10px; border: 1px solid var(--line); box-shadow: var(--shadow); }
+  .res img { width: 100%; border-radius: 12px; display: block; }
+  .res a { display: inline-block; margin-top: 8px; font-size: 13px; color: var(--accent); font-weight: 600; text-decoration: none; }
+  .err { color: #e05260; font-size: 13px; padding: 12px; background: #fdf0f1; border-radius: 10px; margin-top: 12px; }
+
+  /* 记录表 */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { border: 1px solid var(--line); padding: 10px 12px; text-align: left; }
+  th { background: #f7f7fd; color: var(--ink2); font-weight: 600; }
+  .tag { padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+  .tag.ok { background: #e8f6ef; color: #22a06b; }
+  .tag.bad { background: #fdecec; color: #e05260; }
+  .thumb { height: 40px; border-radius: 6px; }
+
+  /* 套餐 */
+  .pkgs { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 16px; }
+  .pkg { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; box-shadow: var(--shadow); text-align: center; }
+  .pkg .tag { background: linear-gradient(135deg,#ffe9c2,#ffd79a); color: #a76a00; }
+  .pkg .price { font-size: 30px; font-weight: 900; margin: 10px 0 2px; }
+  .pkg .price small { font-size: 15px; }
+  .pkg .orig { color: #b3b7c8; text-decoration: line-through; font-size: 12px; }
+  .pkg ul { list-style: none; text-align: left; margin: 12px 0 16px; font-size: 12.5px; color: var(--ink2); }
+  .pkg li { padding: 4px 0; }
+
+  /* 案例 */
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+  .tabs .tab { padding: 7px 15px; border-radius: 999px; border: 1px solid var(--line); background: #fff; cursor: pointer; font-size: 13px; color: var(--ink2); }
+  .tabs .tab.active { background: var(--grad); color: #fff; border-color: transparent; }
+  .cases { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+  .case { background: #fff; border-radius: var(--radius); border: 1px solid var(--line); box-shadow: var(--shadow); overflow: hidden; }
+  .case .cover { height: 150px; display: flex; align-items: center; justify-content: center; font-size: 40px; color: #fff; }
+  .case .body { padding: 14px; }
+  .case h3 { font-size: 14px; margin-bottom: 4px; }
+  .case p { font-size: 12px; color: var(--ink2); line-height: 1.5; margin-bottom: 10px; }
+
+  .toast { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); background: #30334d; color: #fff; padding: 11px 20px; border-radius: 11px; font-size: 13px; z-index: 999; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  .toast.show { opacity: 1; }
+  .toast.err { background: #e05260; }
+
+  /* ===== 顶部导航 ===== */
+  .banner { display: flex; align-items: center; gap: 18px; padding: 12px 24px; background: rgba(255,255,255,.85); backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 50; }
+  .banner .logo-row { display: flex; align-items: center; gap: 9px; font-size: 17px; font-weight: 900; }
+  .banner .logo-row .logo { width: 32px; height: 32px; border-radius: 9px; background: var(--grad); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 17px; }
+  .banner .logo-row .grad { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .banner nav { display: flex; align-items: center; gap: 4px; flex: 1; }
+  .banner nav .bn { padding: 8px 14px; border-radius: 9px; cursor: pointer; font-size: 14px; color: var(--ink2); border: 0; background: none; font-weight: 600; box-shadow: none; }
+  .banner nav .bn:hover { background: #f1f2fb; color: var(--ink); }
+  .banner nav .bn.on { color: var(--accent); background: #eef0ff; }
+  .banner .right { display: flex; align-items: center; gap: 10px; }
+  .banner .right .chip { border-radius: 999px; }
+
+  /* ===== 两栏工具布局 ===== */
+  .workarea { display: grid; grid-template-columns: minmax(360px, 1fr) minmax(320px, 1fr); gap: 18px; align-items: start; }
+  @media (max-width: 980px) { .workarea { grid-template-columns: 1fr; } }
+  .preview-card { position: sticky; top: 80px; }
+  .preview-empty { border: 2px dashed #cdd1f0; border-radius: 14px; padding: 70px 20px; text-align: center; color: #b3b7c8; }
+  .preview-empty .pe-icon { font-size: 42px; margin-bottom: 10px; }
+
+  .field-head { display: flex; align-items: center; justify-content: space-between; }
+  .field-head .req { color: #e05260; font-weight: 700; }
+  .field-head .mini { font-size: 12px; color: #9aa0b4; }
+
+  /* 比例选择 */
+  .ratio-row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .ratio { padding: 8px 16px; border-radius: 10px; border: 1px solid var(--line); background: #fff; cursor: pointer; font-size: 13px; color: var(--ink2); box-shadow: none; }
+  .ratio:hover { border-color: var(--accent); color: var(--accent); }
+  .ratio.on { background: var(--grad); color: #fff; border-color: transparent; }
+
+  /* 复选模块 */
+  .mods { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+  .mod { display: flex; align-items: center; gap: 8px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; font-size: 12.5px; color: var(--ink2); background: #fff; transition: all .12s; }
+  .mod:hover { border-color: var(--accent); }
+  .mod.on { background: #eef0ff; border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .mod input { display: none; }
+
+  /* 数量 spin */
+  .spin-row { display: flex; align-items: center; gap: 8px; }
+  .spin-row .sp-label { flex: 1; font-size: 13px; color: var(--ink2); }
+  .spin { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--line); background: #fff; cursor: pointer; font-size: 15px; color: var(--ink); box-shadow: none; padding: 0; }
+  .spin:hover { border-color: var(--accent); color: var(--accent); }
+  .spin-val { width: 34px; text-align: center; font-weight: 700; font-size: 14px; }
+
+  /* 单选（精修方式等） */
+  .choice-row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .choice { padding: 8px 15px; border-radius: 999px; border: 1px solid var(--line); background: #fff; cursor: pointer; font-size: 13px; color: var(--ink2); box-shadow: none; }
+  .choice.on { background: var(--grad); color: #fff; border-color: transparent; }
+
+  /* 扩图方向 */
+  .dir-grid { display: grid; grid-template-columns: repeat(3, 44px); gap: 6px; justify-content: center; }
+  .dir { height: 44px; border-radius: 10px; border: 1px solid var(--line); background: #fff; cursor: pointer; font-size: 18px; color: var(--ink2); box-shadow: none; padding: 0; }
+  .dir.on { background: var(--grad); color: #fff; border-color: transparent; }
+
+  /* 旋转 slider */
+  .slider-row { margin: 12px 0; }
+  .slider-row .sl-head { display: flex; justify-content: space-between; font-size: 13px; color: var(--ink2); margin-bottom: 6px; }
+  .slider-row .sl-head b { color: var(--accent); }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+
+  .tab2 { display: flex; gap: 8px; }
+  .tab2 .t2 { padding: 7px 16px; border-radius: 9px; cursor: pointer; font-size: 13px; color: var(--ink2); background: #fff; border: 1px solid var(--line); }
+  .tab2 .t2.on { background: var(--grad); color: #fff; border-color: transparent; }
+
+  .cost-bar { display: flex; align-items: center; justify-content: space-between; margin-top: 18px; padding-top: 16px; border-top: 1px dashed var(--line); }
+  .cost-bar .cb { font-size: 13px; color: var(--ink2); }
+  .cost-bar .cb b { color: var(--gold); font-size: 16px; }
+
+  .seg { display: flex; gap: 8px; align-items: center; }
+  .seg .seg-label { font-size: 12px; color: #9aa0b4; white-space: nowrap; }
+</style>
+</head>
+<body>
+<header class="banner">
+  <div class="logo-row"><span class="logo">🎨</span><span>极画 <span class="grad">· AI 电商图</span></span></div>
+  <nav id="topNav"></nav>
+  <div class="right">
+    <button class="gold sm" id="checkinBtn" onclick="doCheckin()">📅 签到 +10</button>
+    <span class="chip">🎁 <b id="topPoints">--</b> 积分</span>
+  </div>
+</header>
+
+<div class="app">
+  <aside class="sidebar" id="sidebar">
+    <div class="points-chip">🎁 我的积分 <span id="sidePoints">--</span></div>
+    <nav id="nav"></nav>
+  </aside>
+
+  <div class="content">
+    <main id="view"></main>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ===== 基础 ===== */
+const $ = sel => document.querySelector(sel);
+const RATIOS = ['1:1','4:3','3:4','16:9','9:16','2:3','3:2','21:9'];
+const PLATFORMS = ['淘宝','京东','抖音','拼多多','小红书','Amazon','TikTok','Shopify','Temu'];
+const LANGS = ['简体中文','English','Русский','Español','Deutsch','日本語','한국어','Português','Bahasa Indonesia','ไทย'];
+const DETAIL_MODULES = ['首屏主视觉','核心卖点图','使用场景图','多角度图','场景氛围图','商品细节图','品牌故事图','尺寸/容量/尺码图','效果对比图','详细规格/参数表','工艺制作图','配件/随箱物品图','系列展示图','商品成分图','售后保障图','使用建议图'];
+const RETOUCH_MODES = ['综合精修','质感增强','瑕疵修复','色彩校正','提升清晰度','材质强化'];
+const EXPAND_DIRS = ['↖','↑','↗','←','⊙','→','↙','↓','↘'];
+const EXPAND_SCALES = ['100%','80%','60%','50%'];
+
+/* 每个工具的表单配置（上传区与图片比例由通用渲染处理） */
+const TOOL_UI = {
+  'product-kit': {
+    uploadTitle: '上传商品图', uploadMax: 5,
+    fields: [
+      {k:'name', t:'text', label:'商品名称', ph:'* 请输入商品名称', req:true},
+      {k:'brand', t:'text', label:'品牌', ph:'请输入品牌（选填）'},
+      {k:'platform', t:'select', label:'平台', opts:PLATFORMS},
+      {k:'lang', t:'select', label:'语言', opts:LANGS},
+      {k:'desc', t:'textarea', label:'商品描述', ph:'* 请输入商品描述', req:true}
+    ],
+    spin: ['白底图','场景图','卖点图'],
+    ratio: true
+  },
+  'product-detail': {
+    uploadTitle: '上传商品图', uploadMax: 5,
+    fields: [
+      {k:'name', t:'text', label:'商品名称', ph:'* 请输入商品名称', req:true},
+      {k:'brand', t:'text', label:'品牌', ph:'请输入品牌（选填）'},
+      {k:'platform', t:'select', label:'平台', opts:PLATFORMS},
+      {k:'lang', t:'select', label:'语言', opts:LANGS},
+      {k:'desc', t:'textarea', label:'商品描述', ph:'* 请输入商品描述', req:true}
+    ],
+    mods: DETAIL_MODULES,
+    ratio: false
+  },
+  'viral-clone': {
+    uploadTitle: '上传商品图', uploadMax: 1, uploadRef: {title:'上传参考图（爆款图）', max: 1},
+    fields: [
+      {k:'name', t:'text', label:'商品名称', ph:'请输入商品名称（选填）'},
+      {k:'brand', t:'text', label:'品牌', ph:'请输入品牌（选填）'},
+      {k:'platform', t:'select', label:'平台', opts:PLATFORMS},
+      {k:'lang', t:'select', label:'语言', opts:LANGS},
+      {k:'note', t:'textarea', label:'复刻程度', ph:'例如：文案统一用英文、模特保持完全不变、参考图不变只替换商品。'}
+    ],
+    ratio: true
+  },
+  'free-creation': {
+    uploadTitle: '上传参考图', uploadMax: 4, uploadOptional: true,
+    fields: [
+      {k:'prompt', t:'textarea', label:'创作提示词', ph:'例如：把这款产品放在未来感厨房场景中，清晨自然光，干净高级，电商广告质感', req:true, big:true}
+    ],
+    ratio: true
+  },
+  'local-redraw': {
+    uploadTitle: '上传图片', uploadMax: 1,
+    fields: [
+      {k:'prompt', t:'textarea', label:'重绘描述', ph:'例如：把背景换成白色、去掉旁边的杂物'}
+    ],
+    ratio: true
+  },
+  'background-remove': {
+    uploadTitle: '上传图片', uploadMax: 1,
+    fields: [], ratio: true, free: true
+  },
+  'watermark-remove': {
+    uploadTitle: '上传图片', uploadMax: 1,
+    fields: [], ratio: false, free: true
+  },
+  'product-retouch': {
+    uploadTitle: '上传图片', uploadMax: 1,
+    fields: [
+      {k:'mode', t:'choice', label:'精修方式', opts:RETOUCH_MODES},
+      {k:'prompt', t:'textarea', label:'精修描述', ph:'如：去掉电镀件上的指纹，让皮革看起来更有光泽'}
+    ],
+    ratio: true
+  },
+  'image-translate': {
+    uploadTitle: '上传图片', uploadMax: 1,
+    fields: [
+      {k:'lang', t:'select', label:'目标语言', opts:LANGS, def:'English'}
+    ],
+    ratio: false
+  },
+  'image-expand': {
+    uploadTitle: '上传图片', uploadMax: 1,
+    fields: [
+      {k:'scale', t:'seg', label:'扩展比例', opts:EXPAND_SCALES},
+      {k:'dir', t:'dir', label:'扩展方向', opts:EXPAND_DIRS}
+    ],
+    ratio: true
+  },
+  'product-recolor': {
+    uploadTitle: '上传图片', uploadMax: 1,
+    fields: [
+      {k:'color', t:'text', label:'目标颜色', ph:'例如：白色、黑色、樱花粉'}
+    ],
+    ratio: true
+  },
+  'rotate-angle': {
+    uploadTitle: '上传图片', uploadMax: 1,
+    fields: [
+      {k:'angle', t:'rotate', label:'旋转角度'}
+    ],
+    ratio: true
+  }
+};
+
+const CASE_TOOL = {
+  '商品主图':'product-kit','商品详情图':'product-detail','爆款复刻':'viral-clone','创意生图':'free-creation','产品精修':'product-retouch','一键抠图':'background-remove','局部重绘':'local-redraw','智能扩图':'image-expand','商品换色':'product-recolor','旋转角度':'rotate-angle'
+};
+
+let tools = [];
+let currentView = 'dashboard';
+let currentTool = null;
+let files = [];
+let refFiles = [];
+let currentRatio = '1:1';
+let pasteBound = false;
+
+async function api(path, opts) {
+  const o = opts || {};
+  const r = await fetch('/api/design' + path, o);
+  const t = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(t.error || ('请求失败 ' + r.status));
+  return t;
+}
+function toast(msg, isErr) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (isErr ? ' err' : '');
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.className = 'toast', 2600);
+}
+
+/* ===== 顶部导航 ===== */
+function renderTopNav() {
+  $('#topNav').innerHTML = `
+    <span class="bn on" data-view="dashboard">首页</span>
+    <span class="bn" data-view="dashboard">极画生图</span>
+    <span class="bn" data-view="dashboard">AI修图</span>
+    <span class="bn" data-view="records">我的作品</span>
+    <span class="bn" data-view="points">购买套餐</span>`;
+  $('#topNav').querySelectorAll('.bn').forEach(el => {
+    el.addEventListener('click', () => navigate(el.dataset.view));
+  });
+}
+
+/* ===== 侧边菜单 ===== */
+function renderNav() {
+  const nav = $('#nav');
+  const gen = tools.filter(t => t.category === 'generate');
+  const edit = tools.filter(t => t.category === 'edit');
+  nav.innerHTML = `
+    <div class="nav-group">
+      <div class="nav-item" data-view="dashboard"><span class="em">🏠</span> 工作台</div>
+      <div class="nav-item" data-view="records"><span class="em">📁</span> 我的作品</div>
+    </div>
+    <div class="nav-group">
+      <div class="nav-label">极画生图</div>
+      ${gen.map(t => `<div class="nav-item" data-tool="${t.key}"><span class="em">${t.emoji}</span> ${t.name}</div>`).join('')}
+    </div>
+    <div class="nav-group">
+      <div class="nav-label">AI 修图</div>
+      ${edit.map(t => `<div class="nav-item" data-tool="${t.key}"><span class="em">${t.emoji}</span> ${t.name}${t.cost === 0 ? ' <span style="font-size:10px;color:#22a06b;font-weight:700">免费</span>' : ''}</div>`).join('')}
+    </div>
+    <div class="nav-group">
+      <div class="nav-item" data-view="points"><span class="em">💰</span> 积分中心</div>
+      <div class="nav-item" data-view="cases"><span class="em">🏆</span> 优秀案例</div>
+    </div>`;
+  nav.querySelectorAll('.nav-item').forEach(el => {
+    el.addEventListener('click', () => {
+      if (el.dataset.tool) openTool(el.dataset.tool);
+      else navigate(el.dataset.view);
+    });
+  });
+  highlight();
+}
+
+function highlight() {
+  document.querySelectorAll('.nav-item').forEach(el => {
+    const on = currentView === 'tool' ? (el.dataset.tool === currentTool)
+      : (el.dataset.view === currentView);
+    el.classList.toggle('active', on);
+  });
+}
+
+function navigate(view) {
+  currentView = view;
+  currentTool = null;
+  highlight();
+  if (view === 'dashboard') renderDashboard();
+  else if (view === 'records') renderRecords();
+  else if (view === 'points') renderPoints();
+  else if (view === 'cases') renderCases();
+}
+
+function openTool(key) {
+  currentView = 'tool';
+  currentTool = key;
+  files = [];
+  refFiles = [];
+  currentRatio = '1:1';
+  highlight();
+  renderTool(key);
+}
+
+/* ===== 工作台 ===== */
+function renderDashboard() {
+  const view = $('#view');
+  const gen = tools.filter(t => t.category === 'generate');
+  const edit = tools.filter(t => t.category === 'edit');
+  view.innerHTML = `<div class="hero">
+    <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span>
+    <span class="hero-tag">✦ 极画 · AI 电商图</span>
+    <h2>电商图上新<span class="grad">快 10 倍</span>，<br>拍图成本直降 <span class="grad">90%</span></h2>
+    <p class="sub">上传商品图，一键生成白底图、场景图、卖点图、详情页全套电商图。</p>
+  </div>
+  <h1 style="margin:6px 0 2px">🖼️ 极画生图</h1>
+  <div class="sub">一套图搞定主图、详情、复刻与创意生图</div>
+  <div class="grid tools">${gen.map(toolCard).join('')}</div>
+  <h1 style="margin:22px 0 2px">🧰 AI 修图</h1>
+  <div class="sub">抠图、精修、扩图等常用修图能力</div>
+  <div class="grid tools">${edit.map(toolCard).join('')}</div>`;
+  view.querySelectorAll('.tool-card').forEach(c => {
+    c.addEventListener('click', () => openTool(c.dataset.key));
+  });
+}
+
+function toolCard(t) {
+  const cost = t.cost > 0 ? `<span class="cost">${t.cost} 积分/次</span>` : `<span class="cost" style="color:#22a06b">限时免费</span>`;
+  return `<div class="tool-card" data-key="${t.key}">
+    <div class="em">${t.emoji}</div>
+    <h3>${t.name}</h3>
+    <p>${t.desc}</p>
+    ${cost}
+  </div>`;
+}
+
+/* ===== 工具页（两栏：左表单 + 右预览） ===== */
+function renderTool(key) {
+  const t = tools.find(x => x.key === key);
+  if (!t) return;
+  const ui = TOOL_UI[key] || { fields: [], ratio: false };
+  const costText = t.cost > 0 ? `${t.cost} 积分` : '限时免费';
+  const view = $('#view');
+  view.innerHTML = `
+    <div class="workarea">
+      <div class="card">
+        <h1>${t.emoji} ${t.name}</h1>
+        <div class="sub">${t.desc}</div>
+        ${uploadHtml(ui)}
+        ${ui.fields.map(fieldBlock).join('')}
+        ${ui.spin ? spinBlock(ui.spin) : ''}
+        ${ui.mods ? modsBlock(ui.mods) : ''}
+        ${ui.ratio ? ratioBlock() : ''}
+        <div class="cost-bar">
+          <span class="cb">本次消耗 <b>${costText}</b></span>
+          <button id="genBtn" onclick="submitTask()">✨ 立即生成</button>
+        </div>
+      </div>
+      <div class="card preview-card">
+        <h3 style="font-size:15px;margin-bottom:2px">🖼️ 效果图预览</h3>
+        <div class="sub">提交任务后，生成结果将在此处展示</div>
+        <div id="result"></div>
+      </div>
+    </div>`;
+
+  bindDropzone('dz-main', files, ui.uploadMax, 'cnt-main', 'pv-main');
+  if (ui.uploadRef) bindDropzone('dz-ref', refFiles, ui.uploadRef.max, 'cnt-ref', 'pv-ref');
+  bindRatio();
+  bindChoices();
+  bindRotate();
+  bindMods();
+  bindSpin();
+  bindPaste();
+  renderPreviews();
+}
+
+function uploadHtml(ui) {
+  const star = ui.uploadOptional ? '' : '<span class="req">*</span>';
+  let html = `<div class="field-head" style="margin-top:14px"><strong>${star}${ui.uploadTitle}</strong><span class="mini" id="cnt-main">0/${ui.uploadMax}</span></div>
+    <div class="dropzone" id="dz-main">
+      <div class="dz-icon">🖼️</div>
+      <div>点击、拖拽或粘贴图片到此处上传</div>
+      <div style="font-size:11px;color:#9aa0b4;margin-top:4px">最多可上传 ${ui.uploadMax} 张图片，单张不超过 10MB</div>
+    </div>
+    <div class="previews" id="pv-main"></div>`;
+  if (ui.uploadRef) {
+    html += `<div class="field-head" style="margin-top:14px"><strong><span class="req">*</span>${ui.uploadRef.title}</strong><span class="mini" id="cnt-ref">0/${ui.uploadRef.max}</span></div>
+    <div class="dropzone" id="dz-ref">
+      <div class="dz-icon">📎</div>
+      <div>点击、拖拽或粘贴参考图到此处上传</div>
+    </div>
+    <div class="previews" id="pv-ref"></div>`;
+  }
+  return html;
+}
+
+function fieldBlock(f) {
+  const req = f.req ? '<span class="req">*</span>' : '';
+  return `<div style="margin-top:14px"><div class="field-head"><label style="margin:0">${f.label}</label>${req}</div>${renderField(f)}</div>`;
+}
+
+function renderField(f) {
+  const id = 'f_' + f.k;
+  if (f.t === 'text') return `<input type="text" id="${id}" placeholder="${escHtml(f.ph || '')}">`;
+  if (f.t === 'textarea') return `<textarea id="${id}" rows="${f.big ? 5 : 3}" placeholder="${escHtml(f.ph || '')}"></textarea>`;
+  if (f.t === 'select') return `<select id="${id}">${f.opts.map(o => `<option value="${o}" ${o === f.def ? 'selected' : ''}>${o}</option>`).join('')}</select>`;
+  if (f.t === 'choice') return `<div class="choice-row" id="${id}" data-val="${f.opts[0]}">${f.opts.map((o, i) => `<span class="choice${i === 0 ? ' on' : ''}" data-val="${o}">${o}</span>`).join('')}</div>`;
+  if (f.t === 'seg') return `<div class="seg" id="${id}" data-val="${f.opts[0]}">${f.opts.map((o, i) => `<span class="choice${i === 0 ? ' on' : ''}" data-val="${o}">${o}</span>`).join('')}<input type="text" class="seg-custom" id="${id}_custom" placeholder="1-99%" style="width:82px"></div>`;
+  if (f.t === 'dir') return `<div class="dir-grid" id="${id}" data-val="⊙">${f.opts.map(o => `<span class="dir${o === '⊙' ? ' on' : ''}" data-val="${o}">${o}</span>`).join('')}</div>`;
+  if (f.t === 'rotate') return rotateHtml(id);
+  return '';
+}
+
+function rotateHtml(id) {
+  return `<div class="tab2" id="${id}_tabs">
+      <span class="t2 on" data-tab="subject">主体</span>
+      <span class="t2" data-tab="camera">摄像头</span>
+    </div>
+    <div class="slider-row"><div class="sl-head"><span>旋转</span><b><span id="${id}_rot">0</span>°</b></div><input type="range" id="${id}_rot_s" min="-180" max="180" value="0"></div>
+    <div class="slider-row"><div class="sl-head"><span>倾斜</span><b><span id="${id}_tilt">0</span>°</b></div><input type="range" id="${id}_tilt_s" min="-45" max="45" value="0"></div>
+    <div class="slider-row"><div class="sl-head"><span>缩放</span><b><span id="${id}_zoom">1.0</span>x</b></div><input type="range" id="${id}_zoom_s" min="0.5" max="2" step="0.1" value="1"></div>`;
+}
+
+function ratioBlock() {
+  return `<div style="margin-top:18px"><div class="field-head"><strong>图片比例</strong></div><div class="ratio-row" id="ratioRow">${RATIOS.map(r => `<span class="ratio${r === '1:1' ? ' on' : ''}" data-val="${r}">${r}</span>`).join('')}</div></div>`;
+}
+
+function spinBlock(items) {
+  return `<div style="margin-top:18px"><div class="field-head"><strong>自定义配置</strong></div>
+    ${items.map(it => `<div class="spin-row" style="margin-top:10px"><span class="sp-label">${it}</span>
+      <button class="spin" data-d="-1" type="button">−</button><span class="spin-val" data-val="1">1</span><button class="spin" data-d="1" type="button">+</button></div>`).join('')}
+  </div>`;
+}
+
+function modsBlock(mods) {
+  return `<div style="margin-top:18px"><div class="field-head"><strong>包含模块（多选）</strong><span class="mini">可多选</span></div>
+    <div class="mods" id="modsBox">${mods.map(m => `<label class="mod"><input type="checkbox" value="${m}"><span>${m}</span></label>`).join('')}</div>
+  </div>`;
+}
+
+/* ===== 上传与交互 ===== */
+function bindDropzone(dzId, target, max, cntId, pvId) {
+  const dz = document.getElementById(dzId);
+  if (!dz) return;
+  const input = document.createElement('input');
+  input.type = 'file'; input.accept = 'image/*'; input.multiple = max > 1; input.style.display = 'none';
+  document.body.appendChild(input);
+  dz.addEventListener('click', () => input.click());
+  input.addEventListener('change', () => addTo(target, input.files, max));
+  ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('drag'); }));
+  ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('drag'); }));
+  dz.addEventListener('drop', e => addTo(target, e.dataTransfer.files, max));
+  dz._meta = { target, max, cntId, pvId };
+}
+
+function addTo(target, list, max) {
+  Array.from(list).forEach(f => { if (f.type.startsWith('image/') && target.length < max) target.push(f); });
+  renderPreviews();
+}
+
+function bindPaste() {
+  if (pasteBound) return;
+  pasteBound = true;
+  document.addEventListener('paste', e => {
+    if (currentView !== 'tool') return;
+    const items = e.clipboardData && e.clipboardData.items;
+    if (!items) return;
+    const list = [];
+    for (const it of items) if (it.type.startsWith('image/')) { const f = it.getAsFile(); if (f) list.push(f); }
+    if (list.length) {
+      const ui = TOOL_UI[currentTool] || {};
+      addTo(files, list, (ui && ui.uploadMax) || 4);
+    }
+  });
+}
+
+function renderPreviews() {
+  const ui = TOOL_UI[currentTool] || {};
+  const mainBox = document.getElementById('pv-main');
+  if (mainBox) {
+    mainBox.innerHTML = files.map((f, i) => `<div class="pv" data-i="${i}"><img src="${URL.createObjectURL(f)}"><span class="x">✕</span></div>`).join('');
+    const cnt = document.getElementById('cnt-main');
+    if (cnt) cnt.textContent = `${files.length}/${ui.uploadMax || 0}`;
+  }
+  const refBox = document.getElementById('pv-ref');
+  if (refBox) {
+    refBox.innerHTML = refFiles.map((f, i) => `<div class="pv" data-i="${i}"><img src="${URL.createObjectURL(f)}"><span class="x">✕</span></div>`).join('');
+    const cnt = document.getElementById('cnt-ref');
+    if (cnt) cnt.textContent = `${refFiles.length}/${(ui.uploadRef || {}).max || 0}`;
+  }
+  document.querySelectorAll('.previews .x').forEach(x => {
+    x.onclick = e => {
+      const pv = e.target.closest('.pv');
+      const isRef = !!pv.closest('#pv-ref');
+      const i = +pv.dataset.i;
+      if (isRef) refFiles.splice(i, 1); else files.splice(i, 1);
+      renderPreviews();
+    };
+  });
+}
+
+function bindRatio() {
+  const row = document.getElementById('ratioRow');
+  if (!row) return;
+  row.querySelectorAll('.ratio').forEach(el => {
+    el.addEventListener('click', () => {
+      row.querySelectorAll('.ratio').forEach(x => x.classList.remove('on'));
+      el.classList.add('on');
+      currentRatio = el.dataset.val;
+    });
+  });
+}
+
+function bindChoices() {
+  document.querySelectorAll('.choice-row, .dir-grid').forEach(row => {
+    row.querySelectorAll('.choice, .dir').forEach(el => {
+      el.addEventListener('click', () => {
+        row.querySelectorAll('.choice, .dir').forEach(x => x.classList.remove('on'));
+        el.classList.add('on');
+        row.dataset.val = el.dataset.val;
+      });
+    });
+  });
+  document.querySelectorAll('.seg').forEach(row => {
+    row.querySelectorAll('.choice').forEach(el => {
+      el.addEventListener('click', () => {
+        row.querySelectorAll('.choice').forEach(x => x.classList.remove('on'));
+        el.classList.add('on');
+        row.dataset.val = el.dataset.val;
+      });
+    });
+    const custom = row.querySelector('.seg-custom');
+    if (custom) custom.addEventListener('input', () => { if (custom.value.trim()) row.dataset.val = custom.value.trim(); });
+  });
+}
+
+function bindRotate() {
+  const tabs = document.querySelector('[id$="_tabs"]');
+  if (!tabs) return;
+  tabs.querySelectorAll('.t2').forEach(el => {
+    el.addEventListener('click', () => {
+      tabs.querySelectorAll('.t2').forEach(x => x.classList.remove('on'));
+      el.classList.add('on');
+    });
+  });
+  tabs.parentElement.querySelectorAll('input[type=range]').forEach(s => {
+    s.addEventListener('input', () => {
+      const id = s.id.replace('_s', '');
+      document.getElementById(id).textContent = s.value;
+    });
+  });
+}
+
+function bindMods() {
+  const box = document.getElementById('modsBox');
+  if (!box) return;
+  box.querySelectorAll('.mod').forEach(m => {
+    m.addEventListener('click', () => m.classList.toggle('on'));
+  });
+}
+
+function bindSpin() {
+  document.querySelectorAll('.spin-row').forEach(row => {
+    row.querySelectorAll('.spin').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const val = row.querySelector('.spin-val');
+        let n = parseInt(val.dataset.val || '1', 10) + parseInt(btn.dataset.d, 10);
+        if (n < 0) n = 0;
+        if (n > 9) n = 9;
+        val.dataset.val = n;
+        val.textContent = n;
+      });
+    });
+  });
+}
+
+function fieldValue(f) {
+  const id = 'f_' + f.k;
+  const el = document.getElementById(id);
+  if (!el) return '';
+  if (f.t === 'text' || f.t === 'textarea' || f.t === 'select') return el.value.trim();
+  if (f.t === 'choice' || f.t === 'dir' || f.t === 'seg') return el.dataset.val || '';
+  if (f.t === 'rotate') {
+    const rot = document.getElementById(id + '_rot').textContent;
+    const tilt = document.getElementById(id + '_tilt').textContent;
+    const zoom = document.getElementById(id + '_zoom').textContent;
+    const tabEl = document.querySelector(`#${id}_tabs .t2.on`);
+    const tab = tabEl ? tabEl.dataset.tab : 'subject';
+    return `${tab === 'subject' ? '主体' : '摄像头'}：旋转${rot}°、倾斜${tilt}°、缩放${zoom}x`;
+  }
+  return '';
+}
+
+/* ===== 提交 ===== */
+async function submitTask() {
+  const btn = $('#genBtn');
+  const t = tools.find(x => x.key === currentTool);
+  const ui = TOOL_UI[currentTool] || { fields: [] };
+  const fd = new FormData();
+  fd.append('tool', currentTool);
+  ui.fields.forEach(f => { const v = fieldValue(f); if (v) fd.append(f.k, v); });
+  if (ui.mods) {
+    const sel = Array.from(document.querySelectorAll('#modsBox .mod.on')).map(m => m.textContent.trim());
+    if (sel.length) fd.append('modules', sel.join('、'));
+  }
+  if (ui.ratio) fd.append('ratio', currentRatio);
+  files.forEach(f => fd.append('images', f));
+  refFiles.forEach(f => fd.append('images', f));
+  btn.disabled = true; btn.textContent = '生成中…';
+  $('#result').innerHTML = '';
+  try {
+    const r = await fetch('/api/design/tasks', { method: 'POST', body: fd }).then(x => x.json());
+    if (r.error) throw new Error(r.error);
+    renderResult(r);
+    toast('生成完成');
+    refreshPoints();
+  } catch (e) {
+    $('#result').innerHTML = `<div class="err">${escHtml(e.message)}</div>`;
+    toast(e.message, true);
+  } finally {
+    btn.disabled = false; btn.textContent = '✨ 立即生成';
+  }
+}
+
+function renderResult(t) {
+  const box = $('#result');
+  if (!box) return;
+  if (t.status === 'failed') {
+    box.innerHTML = `<div class="err">生成失败：${escHtml(t.error)}</div>`;
+    return;
+  }
+  box.innerHTML = `<div class="results">${t.images.map(u => `
+    <div class="res"><img src="${u}"><a href="${u}" download>⬇ 下载</a></div>`).join('')}</div>`;
+}
+
+/* ===== 任务记录 ===== */
+async function renderRecords() {
+  $('#view').innerHTML = `<div class="card"><h1>� 我的作品</h1><div class="sub">所有生成与修图任务</div><table><thead>
+    <tr><th>时间</th><th>工具</th><th>状态</th><th>消耗</th><th>结果</th></tr></thead><tbody id="recBody"><tr><td colspan="5" style="text-align:center;color:#999">加载中…</td></tr></tbody></table></div>`;
+  try {
+    const list = await api('/records');
+    const tb = $('#recBody');
+    if (!list.length) { tb.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#999">暂无任务记录</td></tr>'; return; }
+    tb.innerHTML = list.map(r => `
+      <tr>
+        <td>${fmtTime(r.createdAt)}</td>
+        <td>${r.toolName}</td>
+        <td>${r.status === 'success' ? '<span class="tag ok">成功</span>' : '<span class="tag bad">失败</span>'}</td>
+        <td>${r.cost}</td>
+        <td>${r.images.map(u => `<img class="thumb" src="${u}">`).join('') || (r.error ? escHtml(r.error) : '—')}</td>
+      </tr>`).join('');
+  } catch (e) { $('#recBody').innerHTML = `<tr><td colspan="5">${escHtml(e.message)}</td></tr>`; }
+}
+
+/* ===== 积分中心 ===== */
+async function renderPoints() {
+  $('#view').innerHTML = `<div class="card"><h1>💰 积分中心</h1><div class="sub">积分用于生图，签到每天 +10，套餐随时购买</div>
+    <div id="accBox">加载中…</div>
+    <h1 style="margin:20px 0 2px">积分套餐</h1><div class="sub">一次购买，随时使用不清零</div>
+    <div class="pkgs" id="pkgBox"></div></div>`;
+  try {
+    const a = await api('/points/account');
+    $('#accBox').innerHTML = `<div class="points-chip" style="margin:0;font-size:15px">🎁 当前积分 <b>${a.points}</b> ｜ 连续签到 ${a.streak} 天 ｜ 累计生成 ${a.totalGenerated} 张</div>`;
+  } catch (e) { $('#accBox').textContent = e.message; }
+  const pkgs = await api('/packages');
+  $('#pkgBox').innerHTML = pkgs.map((p,i) => `
+    <div class="pkg">
+      <span class="tag">${p.tag}</span>
+      <div class="price"><small>￥</small>${p.price.toFixed(2)}</div>
+      <div class="orig">原价￥${p.original.toFixed(2)}</div>
+      <ul>
+        <li>🎁 包含 ${p.basePoints} 积分${p.bonusPoints ? `（赠 ${p.bonusPoints}）` : ''}</li>
+        <li>🖼️ 可生成图片 ${p.images} 张</li>
+        <li>💰 ￥${p.perImage}/张图</li>
+      </ul>
+      <button class="sm" onclick="buyPkg(${p.basePoints + p.bonusPoints})">立即开通</button>
+    </div>`).join('');
+}
+
+async function buyPkg(points) {
+  try {
+    const a = await fetch('/api/design/points/purchase', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({points}) }).then(r => r.json());
+    toast('开通成功，积分 +' + points + '，当前 ' + a.points + ' 积分');
+    renderPoints(); refreshPoints();
+  } catch (e) { toast(e.message, true); }
+}
+
+/* ===== 优秀案例 ===== */
+async function renderCases() {
+  const cats = await api('/cases/categories');
+  const cases = await api('/cases');
+  $('#view').innerHTML = `<div class="card"><h1>🏆 优秀案例</h1><div class="sub">了解工具能力，一键做同款</div>
+    <div class="tabs" id="caseTabs">
+      <div class="tab active" data-cat="">全部</div>
+      ${cats.map(c => `<div class="tab" data-cat="${c}">${c}</div>`).join('')}
+    </div>
+    <div class="cases" id="caseGrid"></div></div>`;
+  let cur = '';
+  const draw = () => {
+    const list = cur ? cases.filter(c => c.category === cur) : cases;
+    $('#caseGrid').innerHTML = list.map(c => `
+      <div class="case">
+        <div class="cover" style="background:linear-gradient(135deg,hsl(${c.hue},70%,82%),hsl(${(c.hue+50)%360},70%,70%))">${catEmoji(c.category)}</div>
+        <div class="body"><h3>${c.title}</h3><p>${c.desc}</p>
+        <button class="sm ghost" onclick="doSame('${c.category}')">做同款</button></div>
+      </div>`).join('');
+  };
+  draw();
+  $('#caseTabs').addEventListener('click', e => {
+    const tab = e.target.closest('.tab');
+    if (!tab) return;
+    $('#caseTabs').querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    cur = tab.dataset.cat || '';
+    draw();
+  });
+}
+function catEmoji(c) {
+  return {'商品主图':'🖼️','商品详情图':'📄','爆款复刻':'🔥','创意生图':'🎨','产品精修':'✨','一键抠图':'✂️','旋转角度':'🔄','局部重绘':'🖌️','智能扩图':'🔍','商品换色':'🎨','去除水印':'🧽','图片翻译':'🌐'}[c] || '🎨';
+}
+function doSame(cat) {
+  const key = CASE_TOOL[cat] || 'product-kit';
+  openTool(key);
+  toast('已切换到「' + (tools.find(t=>t.key===key)||{}).name + '」，上传图片即可做同款');
+}
+
+/* ===== 签到与积分刷新 ===== */
+async function doCheckin() {
+  try {
+    const r = await fetch('/api/design/checkin/claim', { method:'POST' }).then(x => x.json());
+    if (r.error) throw new Error(r.error);
+    toast('签到成功 +' + r.reward + '，连续 ' + r.streak + ' 天');
+    refreshPoints();
+  } catch (e) { toast(e.message, true); }
+}
+
+async function refreshPoints() {
+  try {
+    const a = await api('/points/account');
+    $('#topPoints').textContent = a.points;
+    $('#sidePoints').textContent = a.points;
+  } catch (e) {}
+}
+
+/* ===== 工具函数 ===== */
+function fmtTime(ts) {
+  if (!ts) return '—';
+  const d = new Date(ts);
+  const p = n => (n < 10 ? '0' + n : n);
+  return `${d.getMonth()+1}-${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function escHtml(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+/* ===== 初始化 ===== */
+(async function init() {
+  try {
+    const form = await api('/options/form');
+    tools = [...form.generate, ...form.edit];
+  } catch (e) {
+    tools = [];
+  }
+  renderTopNav();
+  renderNav();
+  renderDashboard();
+  refreshPoints();
+  try {
+    const st = await api('/checkin/status');
+    if (st.claimedToday) { $('#checkinBtn').textContent = '✅ 今日已签到'; $('#checkinBtn').disabled = true; }
+  } catch (e) {}
+})();
+</script>
+</body>
+</html>

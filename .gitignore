@@ -1,0 +1,9 @@
+# 编译产物
+target/
+
+# 运行时数据（含密钥，不提交）
+data/
+
+# 测试图片
+test.png
+test2.png

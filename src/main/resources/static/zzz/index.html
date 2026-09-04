@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>文字中转站</title>
+<style>
+  :root {
+    --accent: #6d5df6;
+    --grad: linear-gradient(135deg, #6d5df6 0%, #4f8df7 100%);
+    --ink: #20233a;
+    --ink2: #6b7186;
+    --line: #e8eaf6;
+    --ok: #22a06b;
+    --err: #e05260;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: "Microsoft YaHei", "PingFang SC", -apple-system, sans-serif;
+    background: linear-gradient(160deg, #f8f8ff 0%, #eef0fe 45%, #eaf2ff 100%);
+    min-height: 100vh;
+    color: var(--ink);
+    padding: 14px;
+  }
+  .wrap { max-width: 640px; margin: 0 auto; }
+  .head { display: flex; align-items: center; gap: 10px; margin: 6px 0 14px; }
+  .head .logo { width: 38px; height: 38px; border-radius: 11px; background: var(--grad); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
+  .head h1 { font-size: 19px; font-weight: 900; }
+  .head .sub { font-size: 12px; color: var(--ink2); font-weight: 400; margin-top: 2px; }
+  .status { font-size: 12px; color: var(--ink2); text-align: right; margin-bottom: 6px; min-height: 18px; }
+  .status.saved { color: var(--ok); }
+  .status.err { color: var(--err); }
+
+  .card { background: #fff; border-radius: 16px; box-shadow: 0 10px 30px rgba(78,84,200,.10); border: 1px solid var(--line); padding: 14px; }
+  textarea {
+    width: 100%; min-height: 52vh; border: 1px solid var(--line); border-radius: 12px;
+    padding: 14px; font-size: 16px; line-height: 1.7; color: var(--ink);
+    resize: vertical; outline: none; background: #fbfbfe; font-family: inherit;
+  }
+  textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(91,92,240,.12); background: #fff; }
+
+  .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+  button {
+    padding: 15px 0; border: 0; border-radius: 13px; font-size: 17px; font-weight: 700;
+    cursor: pointer; transition: transform .12s, opacity .12s; color: #fff;
+  }
+  button:active { transform: scale(.97); }
+  .copy { background: var(--grad); box-shadow: 0 8px 20px rgba(91,92,240,.28); }
+  .clear { background: #fff; color: var(--ink2); border: 1px solid var(--line); box-shadow: none; }
+  .clear:active { background: #f4f5fb; }
+
+  .hint { margin-top: 14px; font-size: 12px; color: #9aa0b4; line-height: 1.7; }
+  .toast {
+    position: fixed; top: 18px; left: 50%; transform: translateX(-50%);
+    background: #30334d; color: #fff; padding: 12px 22px; border-radius: 12px;
+    font-size: 14px; z-index: 999; opacity: 0; pointer-events: none; transition: opacity .2s;
+    max-width: 88vw; text-align: center;
+  }
+  .toast.show { opacity: 1; }
+  .toast.ok { background: var(--ok); }
+  .toast.err { background: var(--err); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <span class="logo">📋</span>
+    <div>
+      <h1>文字中转站</h1>
+      <div class="sub">电脑输入，手机复制</div>
+    </div>
+  </div>
+
+  <div class="status" id="status">加载中…</div>
+
+  <div class="card">
+    <textarea id="box" placeholder="在这里输入文字，会自动保存…"></textarea>
+    <div class="btns">
+      <button class="copy" id="copyBtn" onclick="doCopy()">📄 一键复制</button>
+      <button class="clear" id="clearBtn" onclick="doClear()">🗑️ 一键清空</button>
+    </div>
+  </div>
+
+  <div class="hint">
+    💡 在电脑浏览器打开本页面输入文字，文字会自动保存。<br>
+    手机访问同一个地址（同一局域网内 <b>http://电脑IP:8080/zzz</b>），点「一键复制」即可取走。
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const box = document.getElementById('box');
+const statusEl = document.getElementById('status');
+let saveTimer = null;
+let lastSaved = '';
+let polling = null;
+
+function toast(msg, cls) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (cls ? ' ' + cls : '');
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.className = 'toast', 2200);
+}
+
+async function load() {
+  try {
+    const r = await fetch('/api/zzz/text');
+    const d = await r.json();
+    box.value = d.text || '';
+    lastSaved = d.text || '';
+    statusEl.textContent = d.text ? '已加载最新内容' : '当前为空，开始输入吧';
+    statusEl.className = 'status';
+  } catch (e) {
+    statusEl.textContent = '加载失败';
+    statusEl.className = 'status err';
+  }
+}
+
+function save() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    const text = box.value;
+    if (text === lastSaved) return;
+    try {
+      const r = await fetch('/api/zzz/text', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text })
+      });
+      if (!r.ok) throw new Error('save fail');
+      lastSaved = text;
+      statusEl.textContent = '已自动保存 ' + new Date().toLocaleTimeString();
+      statusEl.className = 'status saved';
+    } catch (e) {
+      statusEl.textContent = '保存失败';
+      statusEl.className = 'status err';
+    }
+  }, 400);
+}
+
+async function doCopy() {
+  const text = box.value;
+  if (!text.trim()) { toast('内容为空，先去输入文字', 'err'); return; }
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      throw new Error('fallback');
+    }
+  } catch (e) {
+    // 兼容方案：选中文本 + execCommand
+    box.focus();
+    box.select();
+    const ok = document.execCommand && document.execCommand('copy');
+    if (!ok) {
+      toast('复制失败，请长按输入框手动选择复制', 'err');
+      return;
+    }
+  }
+  toast('已复制到剪贴板 ✓', 'ok');
+}
+
+async function doClear() {
+  box.value = '';
+  box.focus();
+  await fetch('/api/zzz/text', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: '' })
+  }).catch(() => {});
+  lastSaved = '';
+  statusEl.textContent = '已清空';
+  statusEl.className = 'status';
+  toast('已清空');
+}
+
+// 输入变化自动保存
+box.addEventListener('input', () => {
+  statusEl.textContent = '输入中…';
+  statusEl.className = 'status';
+  save();
+});
+
+// 页面加载读取 + 轮询同步（未聚焦时才刷新，避免打断正在输入）
+load();
+polling = setInterval(async () => {
+  if (document.activeElement === box) return;
+  try {
+    const r = await fetch('/api/zzz/text');
+    const d = await r.json();
+    if (d.text !== box.value && d.text !== lastSaved) {
+      box.value = d.text || '';
+      lastSaved = d.text || '';
+      statusEl.textContent = '已同步最新内容';
+      statusEl.className = 'status saved';
+    }
+  } catch (e) {}
+}, 3000);
+</script>
+</body>
+</html>
