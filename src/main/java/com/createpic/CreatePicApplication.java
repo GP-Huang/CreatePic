@@ -2,11 +2,14 @@ package com.createpic;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
-@SpringBootApplication(scanBasePackages = {"com.createpic", "com.jihuapic", "com.zzz"})
+@EnableScheduling
+@SpringBootApplication(scanBasePackages = {"com.createpic", "com.jihuapic", "com.zzz", "com.kuaidi"})
 public class CreatePicApplication {
 
     public static void main(String[] args) {
         SpringApplication.run(CreatePicApplication.class, args);
     }
 }
+    

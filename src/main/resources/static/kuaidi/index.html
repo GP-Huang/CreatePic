@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>快递入库</title>
+<style>
+  :root {
+    --accent: #ff7a1a;
+    --grad: linear-gradient(135deg, #ff7a1a 0%, #ff9d4d 100%);
+    --ink: #20233a;
+    --ink2: #6b7186;
+    --line: #e8eaf6;
+    --ok: #22a06b;
+    --err: #e05260;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: "Microsoft YaHei", "PingFang SC", -apple-system, sans-serif;
+    background: linear-gradient(160deg, #fff9f2 0%, #fff0e2 45%, #fdf6ee 100%);
+    min-height: 100vh;
+    color: var(--ink);
+    padding: 14px;
+  }
+  .wrap { max-width: 720px; margin: 0 auto; }
+  .head { display: flex; align-items: center; gap: 10px; margin: 6px 0 14px; }
+  .head .logo { width: 38px; height: 38px; border-radius: 11px; background: var(--grad); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
+  .head h1 { font-size: 19px; font-weight: 900; }
+  .head .sub { font-size: 12px; color: var(--ink2); font-weight: 400; margin-top: 2px; }
+
+  .stats {
+    display: flex; gap: 10px; margin-bottom: 12px;
+  }
+  .stat {
+    flex: 1; background: #fff; border: 1px solid var(--line); border-radius: 14px;
+    padding: 10px 14px; box-shadow: 0 6px 20px rgba(255,122,26,.08);
+  }
+  .stat .num { font-size: 22px; font-weight: 900; }
+  .stat .lbl { font-size: 12px; color: var(--ink2); margin-top: 2px; }
+  .stat.green .num { color: var(--ok); }
+
+  .card { background: #fff; border-radius: 16px; box-shadow: 0 10px 30px rgba(255,122,26,.10); border: 1px solid var(--line); padding: 14px; margin-bottom: 12px; }
+
+  .scan-label { font-size: 13px; color: var(--ink2); margin-bottom: 8px; font-weight: 700; }
+  .scan-input {
+    width: 100%; border: 1px solid var(--line); border-radius: 13px;
+    padding: 16px 14px; font-size: 20px; letter-spacing: 1px; color: var(--ink);
+    outline: none; background: #fbfbfe; font-family: inherit; text-align: center;
+  }
+  .scan-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(255,122,26,.14); background: #fff; }
+  .btn-primary {
+    width: 100%; margin-top: 12px; padding: 15px 0; border: 0; border-radius: 13px;
+    font-size: 17px; font-weight: 700; cursor: pointer; color: #fff; background: var(--grad);
+    box-shadow: 0 8px 20px rgba(255,122,26,.30); transition: transform .12s;
+  }
+  .btn-primary:active { transform: scale(.97); }
+
+  .last-result { margin-top: 12px; min-height: 22px; font-size: 14px; line-height: 1.6; }
+  .last-result.ok { color: var(--ok); font-weight: 700; }
+  .last-result.err { color: var(--err); font-weight: 700; }
+
+  .cam-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+  .cam-btn {
+    padding: 12px 0; border: 1px solid var(--line); background: #fff; color: var(--ink);
+    border-radius: 12px; font-size: 15px; font-weight: 700; cursor: pointer;
+  }
+  .cam-btn:active { background: #f4f5fb; }
+  .cam-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,.78); z-index: 999;
+    display: none; align-items: center; justify-content: center; flex-direction: column;
+    gap: 14px; padding: 16px;
+  }
+  .cam-box { width: 100%; max-width: 480px; }
+  .cam-box video { width: 100%; border-radius: 14px; background: #000; }
+
+  .toolbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .toolbar .t-title { font-size: 15px; font-weight: 900; }
+  .toolbar .t-btns { display: flex; gap: 8px; }
+  .mini {
+    border: 1px solid var(--line); background: #fff; color: var(--ink2);
+    border-radius: 9px; padding: 7px 12px; font-size: 13px; font-weight: 700; cursor: pointer;
+  }
+  .mini:active { background: #f4f5fb; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead th {
+    text-align: left; color: var(--ink2); font-weight: 700; font-size: 12px;
+    padding: 6px 8px; border-bottom: 1px solid var(--line);
+  }
+  tbody td { padding: 8px; border-bottom: 1px solid #f2f3fa; word-break: break-all; }
+  tbody tr.done td { color: #9aa0b4; }
+  tbody tr.hit { background: #fff7ec; }
+  tbody tr.hit td { font-weight: 700; }
+  .tag {
+    display: inline-block; background: #e7f7ef; color: var(--ok);
+    border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 700;
+  }
+  .empty { text-align: center; color: var(--ink2); padding: 22px 0; font-size: 13px; }
+
+  .hint { margin-top: 4px; font-size: 12px; color: #b0a89c; line-height: 1.7; padding: 0 4px; }
+  .toast {
+    position: fixed; top: 18px; left: 50%; transform: translateX(-50%);
+    background: #30334d; color: #fff; padding: 12px 22px; border-radius: 12px;
+    font-size: 14px; z-index: 999; opacity: 0; pointer-events: none; transition: opacity .2s;
+    max-width: 88vw; text-align: center;
+  }
+  .toast.show { opacity: 1; }
+  .toast.ok { background: var(--ok); }
+  .toast.err { background: var(--err); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <span class="logo">📦</span>
+    <div>
+      <h1>快递入库</h1>
+      <div class="sub">扫码比对 F 列快递单号，命中后 G 列写「已取件」、H 列写扫码值</div>
+    </div>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="num" id="totalNum">0</div><div class="lbl">快递总数</div></div>
+    <div class="stat green"><div class="num" id="doneNum">0</div><div class="lbl">已入库</div></div>
+    <div class="stat"><div class="num" id="fileState">—</div><div class="lbl">Excel 文件</div></div>
+  </div>
+
+  <div class="card">
+    <div class="scan-label">扫描快递条码</div>
+    <input id="scanInput" class="scan-input" type="text" autocomplete="off"
+           placeholder="扫码枪对准条码…" inputmode="text">
+    <button id="submitBtn" class="btn-primary">入库</button>
+    <div class="cam-row">
+      <button id="camBtn" class="cam-btn">📷 拍照/选图扫码</button>
+      <button id="liveBtn" class="cam-btn" style="display:none">🎥 实时扫</button>
+    </div>
+    <input type="file" id="camInput" accept="image/*" capture="environment" hidden>
+    <div id="lastResult" class="last-result"></div>
+  </div>
+
+  <div id="liveOverlay" class="cam-overlay">
+    <div class="cam-box">
+      <video id="liveVideo" playsinline muted></video>
+      <button id="liveStopBtn" class="btn-primary">停止扫描</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="toolbar">
+      <span class="t-title">明细</span>
+      <div class="t-btns">
+        <button id="uploadBtn" class="mini">上传 Excel</button>
+        <button id="downloadBtn" class="mini">下载 Excel</button>
+      </div>
+    </div>
+    <input type="file" id="fileInput" accept=".xlsx,.xls" hidden>
+    <table>
+      <thead><tr><th>行</th><th>F 快递单号</th><th>G 状态</th><th>H 扫码值</th></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+
+  <div class="hint">
+    扫码枪会像键盘一样把条码内容打进来并自动回车，保持输入框有光标即可连续扫码。若扫码结果与 F 列不完全一致（如数字存储格式差异），会提示「未找到」，需人工核对。
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="zxing.js"></script>
+<script>
+  const $ = id => document.getElementById(id);
+  const input = $('scanInput');
+  const toast = $('toast');
+  let lastRow = null;
+
+  function showToast(msg, ok) {
+    toast.textContent = msg;
+    toast.className = 'toast show ' + (ok ? 'ok' : 'err');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => { toast.className = 'toast'; }, 2400);
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, c => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[c]));
+  }
+
+  async function loadData() {
+    try {
+      const r = await fetch('/api/kuaidi/data');
+      const d = await r.json();
+      $('totalNum').textContent = d.total;
+      $('doneNum').textContent = d.done;
+      $('fileState').textContent = d.exists ? '已就绪' : '未上传';
+      renderRows(d.rows);
+    } catch (e) {
+      showToast('加载失败', false);
+    }
+  }
+
+  function renderRows(rows) {
+    const tbody = $('tbody');
+    tbody.innerHTML = '';
+    if (!rows.length) {
+      tbody.innerHTML = '<tr><td colspan="4" class="empty">暂无数据，请先上传 Excel（F 列填快递单号）</td></tr>';
+      return;
+    }
+    rows.forEach(row => {
+      const tr = document.createElement('tr');
+      if (row.done) tr.className = 'done';
+      if (lastRow && row.row === lastRow) tr.className = 'hit';
+      const g = row.done ? '<span class="tag">已取件</span>' : (esc(row.g) || '—');
+      tr.innerHTML = `<td>${row.row}</td><td>${esc(row.f)}</td><td>${g}</td><td>${esc(row.h) || '—'}</td>`;
+      tbody.appendChild(tr);
+    });
+  }
+
+  async function doScan() {
+    const code = input.value.trim();
+    if (!code) return;
+    try {
+      const r = await fetch('/api/kuaidi/scan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code })
+      });
+      const d = await r.json();
+      lastRow = d.ok ? d.row : null;
+      showToast(d.message || '操作完成', d.ok);
+      const lr = $('lastResult');
+      lr.textContent = d.message || '';
+      lr.className = 'last-result ' + (d.ok ? 'ok' : 'err');
+      input.value = '';
+      await loadData();
+    } catch (e) {
+      showToast('请求失败', false);
+    }
+    input.focus();
+  }
+
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); doScan(); }
+  });
+  $('submitBtn').addEventListener('click', doScan);
+
+  // 点击空白处重新聚焦输入框，方便扫码枪连续输入
+  document.addEventListener('click', e => {
+    if (!e.target.closest('button') && !e.target.closest('input[type=file]')) {
+      input.focus();
+    }
+  });
+
+  $('uploadBtn').addEventListener('click', () => $('fileInput').click());
+  $('fileInput').addEventListener('change', async () => {
+    const f = $('fileInput').files[0];
+    if (!f) return;
+    const fd = new FormData();
+    fd.append('file', f);
+    try {
+      const r = await fetch('/api/kuaidi/upload', { method: 'POST', body: fd });
+      const d = await r.json();
+      showToast('已上传：' + (d.file || ''), d.exists);
+      lastRow = null;
+      await loadData();
+    } catch (e) {
+      showToast('上传失败', false);
+    }
+    $('fileInput').value = '';
+    input.focus();
+  });
+
+  $('downloadBtn').addEventListener('click', () => {
+    window.location.href = '/api/kuaidi/download';
+  });
+
+  // ===== 手机摄像头 / 拍照扫码 =====
+  function zxHints() {
+    const h = new Map();
+    h.set(ZXing.DecodeHintType.TRY_HARDER, true);
+    h.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [
+      ZXing.BarcodeFormat.CODE_128, ZXing.BarcodeFormat.CODE_39, ZXing.BarcodeFormat.CODE_93,
+      ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.ITF,
+      ZXing.BarcodeFormat.CODABAR, ZXing.BarcodeFormat.UPC_A, ZXing.BarcodeFormat.UPC_E,
+      ZXing.BarcodeFormat.QR_CODE, ZXing.BarcodeFormat.DATA_MATRIX
+    ]);
+    return h;
+  }
+
+  let handling = false;
+  async function onCode(code) {
+    if (!code || handling) return;
+    handling = true;
+    try {
+      if (liveActive) stopLive();
+      input.value = code;
+      await doScan();
+    } finally {
+      handling = false;
+    }
+  }
+
+  function loadImage(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('图片加载失败')); };
+      img.src = url;
+    });
+  }
+
+  // Chrome/Edge 自带 BarcodeDetector（Google ML，识别力接近微信），优先用它，ZXing 兜底
+  const hasBarcodeDetector = ('BarcodeDetector' in window);
+
+  async function decodeImage(file) {
+    if (hasBarcodeDetector) {
+      try {
+        const bitmap = await createImageBitmap(file);
+        const detector = new BarcodeDetector();
+        const codes = await detector.detect(bitmap);
+        if (codes && codes.length) return codes[0].rawValue;
+      } catch (e) { /* 继续走 ZXing 兜底 */ }
+    }
+    const img = await loadImage(file);
+    const reader = new ZXing.BrowserMultiFormatReader(zxHints());
+    try {
+      const result = await reader.decodeFromImageElement(img);
+      return result.getText();
+    } finally {
+      try { reader.reset(); } catch (e) {}
+    }
+  }
+
+  $('camBtn').addEventListener('click', () => $('camInput').click());
+  $('camInput').addEventListener('change', async () => {
+    const f = $('camInput').files[0];
+    if (!f) return;
+    showToast('正在识别条码…', true);
+    try {
+      const code = await decodeImage(f);
+      if (!code) { showToast('没识别到条码，请拍清楚重试', false); }
+      else await onCode(code);
+    } catch (e) {
+      showToast('识别失败，请重拍', false);
+    }
+    $('camInput').value = '';
+    input.focus();
+  });
+
+  // 实时摄像头扫（仅 HTTPS / localhost 安全上下文可用）
+  let liveReader = null, liveStream = null, liveTimer = null, liveActive = false;
+  const liveSupported = !!(window.isSecureContext && navigator.mediaDevices
+    && navigator.mediaDevices.getUserMedia && (hasBarcodeDetector || (window.ZXing && ZXing.BrowserMultiFormatReader)));
+  if (liveSupported) $('liveBtn').style.display = '';
+
+  async function startLive() {
+    try {
+      liveActive = true;
+      $('liveBtn').textContent = '🛑 停止扫';
+      $('liveOverlay').style.display = 'flex';
+      const video = $('liveVideo');
+
+      if (hasBarcodeDetector) {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+        liveStream = stream;
+        video.srcObject = stream;
+        await video.play();
+        const detector = new BarcodeDetector();
+        const scan = async () => {
+          if (!liveActive) return;
+          try {
+            const codes = await detector.detect(video);
+            if (codes && codes.length) { onCode(codes[0].rawValue); return; }
+          } catch (e) {}
+          liveTimer = requestAnimationFrame(scan);
+        };
+        scan();
+      } else {
+        liveReader = new ZXing.BrowserMultiFormatReader(zxHints());
+        await liveReader.decodeFromConstraints(
+          { video: { facingMode: 'environment' }, audio: false },
+          video,
+          (result) => { if (result) onCode(result.getText()); }
+        );
+      }
+    } catch (e) {
+      showToast('无法打开摄像头：' + e.message, false);
+      stopLive();
+    }
+  }
+
+  function stopLive() {
+    liveActive = false;
+    $('liveBtn').textContent = '🎥 实时扫';
+    $('liveOverlay').style.display = 'none';
+    if (liveTimer) { cancelAnimationFrame(liveTimer); liveTimer = null; }
+    if (liveStream) { liveStream.getTracks().forEach(t => t.stop()); liveStream = null; }
+    const video = $('liveVideo');
+    if (video) video.srcObject = null;
+    if (liveReader) { try { liveReader.reset(); } catch (e) {} liveReader = null; }
+  }
+
+  $('liveBtn').addEventListener('click', () => {
+    if (liveActive) stopLive(); else startLive();
+  });
+  $('liveStopBtn').addEventListener('click', stopLive);
+
+  loadData();
+  input.focus();
+</script>
+</body>
+</html>

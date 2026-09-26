@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>文件中转站</title>
+<style>
+  :root {
+    --accent: #6d5df6;
+    --grad: linear-gradient(135deg, #6d5df6 0%, #4f8df7 100%);
+    --ink: #20233a;
+    --ink2: #6b7186;
+    --line: #e8eaf6;
+    --ok: #22a06b;
+    --err: #e05260;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: "Microsoft YaHei", "PingFang SC", -apple-system, sans-serif;
+    background: linear-gradient(160deg, #f8f8ff 0%, #eef0fe 45%, #eaf2ff 100%);
+    min-height: 100vh;
+    color: var(--ink);
+    padding: 14px;
+  }
+  .wrap { max-width: 680px; margin: 0 auto; }
+
+  .head { display: flex; align-items: center; gap: 10px; margin: 6px 0 14px; }
+  .head .logo { width: 38px; height: 38px; border-radius: 11px; background: var(--grad); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
+  .head h1 { font-size: 19px; font-weight: 900; }
+  .head .sub { font-size: 12px; color: var(--ink2); font-weight: 400; margin-top: 2px; }
+
+  /* Tab 栏 */
+  .tabs {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+    background: #e9ebf8; border-radius: 13px; padding: 5px; margin-bottom: 14px;
+  }
+  .tabs a {
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 11px 0; border-radius: 10px; font-size: 15px; font-weight: 700;
+    color: var(--ink2); text-decoration: none; transition: background .15s, color .15s;
+  }
+  .tabs a.active { background: #fff; color: var(--ink); box-shadow: 0 4px 14px rgba(78,84,200,.14); }
+
+  .status { font-size: 12px; color: var(--ink2); text-align: right; margin-bottom: 6px; min-height: 18px; }
+  .status.saved { color: var(--ok); }
+  .status.err { color: var(--err); }
+
+  .card { background: #fff; border-radius: 16px; box-shadow: 0 10px 30px rgba(78,84,200,.10); border: 1px solid var(--line); padding: 14px; }
+
+  /* 上传区 */
+  .drop {
+    border: 2px dashed #c6cbeb; border-radius: 13px; padding: 34px 16px;
+    text-align: center; cursor: pointer; transition: border-color .15s, background .15s;
+    background: #fbfbfe;
+  }
+  .drop:hover, .drop.drag { border-color: var(--accent); background: #f4f4ff; }
+  .drop .icon { font-size: 40px; line-height: 1; margin-bottom: 10px; }
+  .drop .main { font-size: 16px; font-weight: 700; }
+  .drop .tip { font-size: 12px; color: var(--ink2); margin-top: 6px; }
+
+  /* 上传队列 */
+  .uploadPanel {
+    display: none; margin-top: 14px; background: #fff; border: 1px solid var(--line);
+    border-radius: 14px; padding: 14px; box-shadow: 0 10px 30px rgba(78,84,200,.10);
+  }
+  .uploadPanel .uhead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .uploadPanel .title { font-size: 16px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+  .uploadPanel .spinner {
+    width: 16px; height: 16px; border: 2px solid #d8dcf3; border-top-color: var(--accent);
+    border-radius: 50%; animation: spin .8s linear infinite; flex-shrink: 0; display: inline-block;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .uploadPanel .close { background: none; border: 0; color: #9aa0b4; font-size: 18px; cursor: pointer; line-height: 1; }
+  .ulist { display: flex; flex-direction: column; gap: 10px; }
+  .urow { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: #fbfbfe; }
+  .urow .uinfo { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+  .urow .uname { font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 70%; }
+  .urow .usize { font-size: 11px; color: #9aa0b4; flex-shrink: 0; }
+  .ubar { height: 6px; border-radius: 4px; background: #eef0fb; overflow: hidden; }
+  .ufill { height: 100%; width: 0%; border-radius: 4px; background: var(--grad); transition: width .2s; }
+  .urow .ustate { font-size: 11px; color: #9aa0b4; margin-top: 6px; }
+  .urow.done .ufill { background: var(--ok); }
+  .urow.done .ustate { color: var(--ok); }
+  .urow.fail .ufill { background: var(--err); }
+  .urow.fail .ustate { color: var(--err); }
+
+  /* 文件列表 */
+  .list { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .listHead {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-top: 14px; margin-bottom: 2px;
+  }
+  .listHead .ltitle { font-size: 13px; color: var(--ink2); font-weight: 700; }
+  .listHead .headActs { display: flex; gap: 8px; }
+  .listHead .downloadAll {
+    border: 1px solid #d3d9fb; background: #fff; color: var(--accent);
+    border-radius: 8px; padding: 7px 12px; font-size: 12px; cursor: pointer;
+    transition: transform .1s, background .1s;
+  }
+  .listHead .downloadAll:active { transform: scale(.95); }
+  .listHead .downloadAll:hover { background: #f4f5ff; }
+  .listHead .clearAll {
+    border: 1px solid #f5d4d8; background: #fff; color: var(--err);
+    border-radius: 8px; padding: 7px 12px; font-size: 12px; cursor: pointer;
+    transition: transform .1s, background .1s;
+  }
+  .listHead .clearAll:active { transform: scale(.95); }
+  .listHead .clearAll:hover { background: #fdf0f1; }
+  .empty { text-align: center; color: #9aa0b4; font-size: 13px; padding: 24px 0; }
+  .item {
+    display: flex; align-items: center; gap: 12px; padding: 10px 12px;
+    border: 1px solid var(--line); border-radius: 12px; background: #fbfbfe;
+    transition: box-shadow .15s;
+  }
+  .item:hover { box-shadow: 0 4px 14px rgba(78,84,200,.08); }
+  .thumb {
+    width: 48px; height: 48px; border-radius: 9px; object-fit: cover;
+    background: #eef0fb; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+    font-size: 24px; color: #8a91b0; overflow: hidden;
+  }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; cursor: zoom-in; }
+  .meta { flex: 1; min-width: 0; }
+  .meta .name { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meta .info { font-size: 11px; color: #9aa0b4; margin-top: 4px; }
+  .acts { display: flex; gap: 6px; flex-shrink: 0; }
+  .acts button {
+    border: 1px solid var(--line); background: #fff; color: var(--ink2);
+    border-radius: 8px; padding: 7px 10px; font-size: 12px; cursor: pointer;
+    transition: transform .1s, background .1s;
+  }
+  .acts button:active { transform: scale(.95); }
+  .acts button:hover { background: #f4f5fb; }
+  .acts button.danger { color: var(--err); border-color: #f5d4d8; }
+  .acts button.danger:hover { background: #fdf0f1; }
+
+  .hint { margin-top: 14px; font-size: 12px; color: #9aa0b4; line-height: 1.7; }
+
+  /* 图片预览弹层 */
+  .modal {
+    position: fixed; inset: 0; background: rgba(20,22,40,.78); z-index: 999;
+    display: none; align-items: center; justify-content: center; padding: 20px;
+  }
+  .modal.show { display: flex; }
+  .modal img { max-width: 100%; max-height: 88vh; border-radius: 12px; box-shadow: 0 20px 60px rgba(0,0,0,.4); }
+  .modal .close {
+    position: absolute; top: 16px; right: 20px; background: rgba(255,255,255,.16);
+    color: #fff; border: 0; border-radius: 50%; width: 38px; height: 38px;
+    font-size: 20px; cursor: pointer;
+  }
+
+  .toast {
+    position: fixed; top: 18px; left: 50%; transform: translateX(-50%);
+    background: #30334d; color: #fff; padding: 12px 22px; border-radius: 12px;
+    font-size: 14px; z-index: 1001; opacity: 0; pointer-events: none; transition: opacity .2s;
+    max-width: 88vw; text-align: center;
+  }
+  .toast.show { opacity: 1; }
+  .toast.ok { background: var(--ok); }
+  .toast.err { background: var(--err); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <span class="logo">📁</span>
+    <div>
+      <h1>文件中转站</h1>
+      <div class="sub">上传文件，手机随时取走</div>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <a href="/zzz/">📝 文字中转站</a>
+    <a href="/zzz/file.html" class="active">📁 文件中转站</a>
+  </div>
+
+  <div class="status" id="status">加载中…</div>
+
+  <div class="card">
+    <div class="drop" id="drop">
+      <div class="icon">📤</div>
+      <div class="main">点击选择文件，或拖拽到此处</div>
+      <div class="tip">支持任意类型文件 · 最大 200MB</div>
+    </div>
+    <input type="file" id="fileInput" multiple style="display:none">
+  </div>
+
+  <div class="uploadPanel" id="uploadPanel">
+    <div class="uhead">
+      <div class="title"><span class="spinner"></span><span id="upTitle">正在上传 0 个文件…</span></div>
+      <button class="close" id="upClose">✕</button>
+    </div>
+    <div class="ulist" id="uploadList"></div>
+  </div>
+
+  <div class="listHead" id="listHead" style="display:none">
+    <span class="ltitle" id="listCount">全部文件</span>
+    <div class="headActs">
+      <button class="downloadAll" id="downloadAllBtn">⬇ 一键下载</button>
+      <button class="clearAll" id="clearAllBtn">🗑 一键清空</button>
+    </div>
+  </div>
+  <div class="list" id="list"></div>
+
+  <div class="hint">
+    手机访问同一地址，点「下载」取走文件；图片会直接显示缩略图，点击可放大预览。
+  </div>
+</div>
+
+<div class="modal" id="modal">
+  <button class="close" id="modalClose">✕</button>
+  <img id="modalImg" alt="预览">
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const drop = document.getElementById('drop');
+const fileInput = document.getElementById('fileInput');
+const listEl = document.getElementById('list');
+const statusEl = document.getElementById('status');
+const modal = document.getElementById('modal');
+const modalImg = document.getElementById('modalImg');
+const uploadPanel = document.getElementById('uploadPanel');
+const uploadList = document.getElementById('uploadList');
+const upTitle = document.getElementById('upTitle');
+let currentFiles = [];
+
+function toast(msg, cls) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (cls ? ' ' + cls : '');
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.className = 'toast', 2200);
+}
+
+function fmtSize(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+  if (bytes < 1024 * 1024 * 1024) return (bytes / 1024 / 1024).toFixed(1) + ' MB';
+  return (bytes / 1024 / 1024 / 1024).toFixed(2) + ' GB';
+}
+
+function fmtTime(ms) {
+  const d = new Date(ms);
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+async function loadFiles() {
+  try {
+    const r = await fetch('/api/zzz/files');
+    const files = await r.json();
+    render(files);
+    statusEl.textContent = files.length ? '共 ' + files.length + ' 个文件' : '暂无文件';
+    statusEl.className = 'status';
+  } catch (e) {
+    statusEl.textContent = '加载失败';
+    statusEl.className = 'status err';
+  }
+}
+
+function render(files) {
+  currentFiles = files || [];
+  listEl.innerHTML = '';
+  const listHead = document.getElementById('listHead');
+  if (!files || !files.length) {
+    listHead.style.display = 'none';
+    listEl.innerHTML = '<div class="empty">还没有文件，上传一个吧～</div>';
+    return;
+  }
+  listHead.style.display = 'flex';
+  document.getElementById('listCount').textContent = '全部文件 · ' + files.length + ' 个';
+  files.forEach(f => {
+    const item = document.createElement('div');
+    item.className = 'item';
+
+    const thumb = document.createElement('div');
+    thumb.className = 'thumb';
+    if (f.isImage) {
+      const img = document.createElement('img');
+      img.src = f.previewUrl;
+      img.alt = f.name;
+      img.onclick = () => openPreview(f.previewUrl);
+      thumb.appendChild(img);
+    } else {
+      thumb.textContent = fileIcon(f.name);
+    }
+
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    meta.innerHTML = `<div class="name" title="${escapeHtml(f.name)}">${escapeHtml(f.name)}</div>` +
+      `<div class="info">${fmtSize(f.size)} · ${fmtTime(f.lastModified)}</div>`;
+
+    const acts = document.createElement('div');
+    acts.className = 'acts';
+    acts.innerHTML =
+      '<button onclick="downloadFile(this)">⬇ 下载</button>' +
+      '<button onclick="copyLink(this)">🔗 链接</button>' +
+      '<button class="danger" onclick="removeFile(this)">🗑 删除</button>';
+
+    item._file = f;
+    item.appendChild(thumb);
+    item.appendChild(meta);
+    item.appendChild(acts);
+    listEl.appendChild(item);
+  });
+}
+
+function fileIcon(name) {
+  const ext = (name.split('.').pop() || '').toLowerCase();
+  const map = {
+    pdf: '📕', doc: '📘', docx: '📘', xls: '📗', xlsx: '📗', ppt: '📙', pptx: '📙',
+    zip: '🗜️', rar: '🗜️', '7z': '🗜️', tar: '🗜️', gz: '🗜️',
+    mp4: '🎬', mov: '🎬', avi: '🎬', mkv: '🎬',
+    mp3: '🎵', wav: '🎵', flac: '🎵',
+    txt: '📄', md: '📄', json: '📄', js: '📄', java: '📄', html: '📄',
+  };
+  return map[ext] || '📄';
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function fileOf(el) {
+  return el.closest('.item')._file;
+}
+
+function downloadFile(btn) {
+  window.location.href = fileOf(btn).url;
+}
+
+async function copyLink(btn) {
+  const f = fileOf(btn);
+  const link = location.origin + f.previewUrl;
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(link);
+    } else {
+      throw new Error('fallback');
+    }
+  } catch (e) {
+    const ta = document.createElement('textarea');
+    ta.value = link; document.body.appendChild(ta); ta.select();
+    document.execCommand('copy'); document.body.removeChild(ta);
+  }
+  toast('链接已复制 ✓', 'ok');
+}
+
+async function removeFile(btn) {
+  const f = fileOf(btn);
+  if (!confirm('确定删除「' + f.name + '」吗？')) return;
+  try {
+    await fetch('/api/zzz/files/' + encodeURIComponent(f.name), { method: 'DELETE' });
+    toast('已删除', 'ok');
+    loadFiles();
+  } catch (e) {
+    toast('删除失败', 'err');
+  }
+}
+
+async function uploadFiles(files) {
+  if (!files || !files.length) return;
+  const arr = Array.from(files);
+
+  // 弹出上传队列面板
+  uploadPanel.style.display = 'block';
+  uploadList.innerHTML = '';
+  upTitle.textContent = '正在上传 ' + arr.length + ' 个文件…';
+  const spinner = uploadPanel.querySelector('.spinner');
+  spinner.style.display = 'inline-block';
+
+  // 每个文件一行，带进度条
+  const rows = arr.map(file => {
+    const row = document.createElement('div');
+    row.className = 'urow';
+    row.innerHTML =
+      '<div class="uinfo"><span class="uname">' + escapeHtml(file.name) + '</span>' +
+      '<span class="usize">' + fmtSize(file.size) + '</span></div>' +
+      '<div class="ubar"><div class="ufill"></div></div>' +
+      '<div class="ustate">等待中</div>';
+    uploadList.appendChild(row);
+    return { file, row };
+  });
+
+  // 所有文件并发上传，各自显示进度
+  const results = await Promise.all(rows.map(r => uploadOne(r)));
+  const okCount = results.filter(Boolean).length;
+  const failCount = rows.length - okCount;
+
+  spinner.style.display = 'none';
+  upTitle.textContent = failCount === 0
+    ? '✓ 上传完成 ' + okCount + ' 个文件'
+    : '上传完成：成功 ' + okCount + ' 个，失败 ' + failCount + ' 个';
+  toast(failCount === 0 ? '上传成功 ✓' : '部分文件上传失败', failCount === 0 ? 'ok' : 'err');
+  loadFiles();
+  setTimeout(() => { uploadPanel.style.display = 'none'; }, 3000);
+}
+
+function uploadOne(item) {
+  return new Promise((resolve) => {
+    const xhr = new XMLHttpRequest();
+    const fd = new FormData();
+    fd.append('file', item.file);
+    xhr.open('POST', '/api/zzz/files');
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) {
+        const pct = Math.round(e.loaded / e.total * 100);
+        item.row.querySelector('.ufill').style.width = pct + '%';
+        item.row.querySelector('.ustate').textContent = '上传中 ' + pct + '%';
+      }
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        item.row.querySelector('.ufill').style.width = '100%';
+        item.row.querySelector('.ustate').textContent = '✓ 完成';
+        item.row.classList.add('done');
+        resolve(true);
+      } else {
+        item.row.querySelector('.ustate').textContent = '✗ 失败';
+        item.row.classList.add('fail');
+        resolve(false);
+      }
+    };
+    xhr.onerror = () => {
+      item.row.querySelector('.ustate').textContent = '✗ 失败';
+      item.row.classList.add('fail');
+      resolve(false);
+    };
+    xhr.send(fd);
+  });
+}
+
+function openPreview(url) {
+  modalImg.src = url;
+  modal.classList.add('show');
+}
+
+// 事件绑定
+drop.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', () => { uploadFiles(fileInput.files); fileInput.value = ''; });
+['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('drag'); }));
+['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('drag'); }));
+drop.addEventListener('drop', e => { uploadFiles(e.dataTransfer.files); });
+
+modal.addEventListener('click', e => { if (e.target !== modalImg) modal.classList.remove('show'); });
+document.getElementById('modalClose').addEventListener('click', () => modal.classList.remove('show'));
+document.getElementById('upClose').addEventListener('click', () => { uploadPanel.style.display = 'none'; });
+document.getElementById('clearAllBtn').addEventListener('click', async () => {
+  if (!confirm('确定清空所有文件吗？此操作不可恢复！')) return;
+  try {
+    const r = await fetch('/api/zzz/files', { method: 'DELETE' });
+    const d = await r.json().catch(() => ({}));
+    toast('已清空 ' + (d.count || 0) + ' 个文件', 'ok');
+    loadFiles();
+  } catch (e) {
+    toast('清空失败', 'err');
+  }
+});
+
+document.getElementById('downloadAllBtn').addEventListener('click', async () => {
+  if (!currentFiles.length) { toast('没有可下载的文件', 'err'); return; }
+  toast('开始下载 ' + currentFiles.length + ' 个文件…', 'ok');
+  for (let i = 0; i < currentFiles.length; i++) {
+    const f = currentFiles[i];
+    const a = document.createElement('a');
+    a.href = f.url;
+    a.download = f.name;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    await new Promise(r => setTimeout(r, 900));
+  }
+  toast('已全部触发下载 ✓', 'ok');
+});
+
+loadFiles();
+</script>
+</body>
+</html>

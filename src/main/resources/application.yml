@@ -4,8 +4,8 @@ server:
 spring:
   servlet:
     multipart:
-      max-file-size: 20MB
-      max-request-size: 60MB
+      max-file-size: 500MB
+      max-request-size: 500MB
   application:
     name: createpic
 
@@ -67,6 +67,11 @@ jihua:
 # 文字中转站（电脑输入 → 手机复制）配置
 zzz:
   work-dir: ./data/zzz
+
+# 快递入库（扫码比对）配置：Excel 放固定目录，F=快递单号 G=状态 H=扫码值
+kuaidi:
+  work-dir: ./data/kuaidi
+  file: 转寄洛西.xlsx
 
 logging:
   level:
