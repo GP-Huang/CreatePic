@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Log4j2 配置：控制台输出 + app.log 文件日志（超 10MB 滚动，只保留 2 个） -->
+<Configuration status="WARN">
+    <Properties>
+        <Property name="LOG_PATTERN">%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{40} - %msg%n</Property>
+    </Properties>
+
+    <Appenders>
+        <!-- 控制台 -->
+        <Console name="Console" target="SYSTEM_OUT">
+            <PatternLayout pattern="${LOG_PATTERN}"/>
+        </Console>
+
+        <!-- 文件：app.log；超 10MB 滚动到 app_yyyyMMdd_N.log，只保留 3 个（app.log + 1 个归档），重启追加写 -->
+        <RollingFile name="RollingFile" fileName="app.log"
+                     filePattern="app_%d{yyyyMMdd}_%i.log" append="true">
+            <PatternLayout pattern="${LOG_PATTERN}"/>
+            <Policies>
+                <SizeBasedTriggeringPolicy size="10 MB"/>
+            </Policies>
+            <DefaultRolloverStrategy max="2"/>
+        </RollingFile>
+    </Appenders>
+
+    <Loggers>
+        <!-- 默认 INFO -->
+        <Root level="info">
+            <AppenderRef ref="Console"/>
+            <AppenderRef ref="RollingFile"/>
+        </Root>
+
+        <!-- 快递入库模块：DEBUG 级别，方便排查 -->
+        <Logger name="com.kuaidi" level="debug"/>
+
+        <!-- zzz 中转站（文件/文字）：DEBUG 级别，方便排查 -->
+        <Logger name="com.zzz" level="debug"/>
+    </Loggers>
+</Configuration>

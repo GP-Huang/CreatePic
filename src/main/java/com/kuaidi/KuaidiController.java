@@ -1,5 +1,7 @@
 package com.kuaidi;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.DateUtil;
@@ -52,6 +54,8 @@ public class KuaidiController {
     private static final int COL_G = 6;
     private static final int COL_H = 7;
 
+    private static final Logger log = LogManager.getLogger(KuaidiController.class);
+
     private final Path xlsxFile;
     /** 记录最近一次上传的原始文件名（下载时用） */
     private final Path nameFile;
@@ -62,6 +66,7 @@ public class KuaidiController {
         this.xlsxFile = dir.resolve(fileName);
         this.nameFile = dir.resolve(".upload-name");
         Files.createDirectories(dir);
+        log.info("快递入库模块初始化，Excel 文件：{}", this.xlsxFile.toAbsolutePath());
     }
 
     /** 页面数据：文件状态 + 全部行 */
@@ -165,6 +170,7 @@ public class KuaidiController {
                     }
                 }
                 if (exists) {
+                    log.warn("扫码未匹配且已存在（不重复追加）：code={}", code);
                     m.put("ok", true);
                     m.put("code", code);
                     m.put("duplicate", true);
@@ -185,6 +191,7 @@ public class KuaidiController {
                 try (OutputStream out = Files.newOutputStream(xlsxFile)) {
                     wb.write(out);
                 }
+                log.warn("扫码未匹配：code={} 已追加到 H{}", code, appendRow + 1);
                 m.put("ok", true);
                 m.put("code", code);
                 m.put("row", appendRow + 1);
@@ -236,6 +243,8 @@ public class KuaidiController {
                 wb.write(out);
             }
 
+            log.info("扫码命中：code={} 第{}行 进度={}/{} 重复={}", code, rowNo, scanned, total, already);
+
             m.put("ok", true);
             m.put("code", code);
             m.put("row", rowNo);
@@ -274,6 +283,7 @@ public class KuaidiController {
             Files.copy(in, xlsxFile, StandardCopyOption.REPLACE_EXISTING);
         }
         Files.write(nameFile, base.getBytes(StandardCharsets.UTF_8));
+        log.info("上传 Excel：{}", base);
         return data();
     }
 
@@ -283,6 +293,7 @@ public class KuaidiController {
         if (!Files.exists(xlsxFile)) {
             return ResponseEntity.notFound().build();
         }
+        log.info("下载 Excel：{}", currentFileName());
         ContentDisposition cd = ContentDisposition.attachment()
                 .filename(currentFileName(), StandardCharsets.UTF_8)
                 .build();

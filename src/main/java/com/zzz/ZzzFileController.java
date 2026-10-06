@@ -15,6 +15,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
 import java.io.InputStream;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -38,31 +41,41 @@ import java.util.stream.Stream;
 @RestController
 public class ZzzFileController {
 
+    private static final Logger log = LogManager.getLogger(ZzzFileController.class);
+
     private final Path filesDir;
 
     public ZzzFileController(@Value("${zzz.work-dir:./data/zzz}") String workDir) throws Exception {
         Path dir = Paths.get(workDir).toAbsolutePath().normalize();
         this.filesDir = dir.resolve("files");
         Files.createDirectories(filesDir);
+        log.info("文件中转站初始化，目录：{}", this.filesDir);
     }
 
     /** 上传文件（multipart） */
     @PostMapping("/api/zzz/files")
     public synchronized Map<String, Object> upload(@RequestParam("file") MultipartFile file) throws Exception {
-        if (file == null || file.isEmpty()) {
-            throw new IllegalArgumentException("文件为空");
+        String original = file == null ? null : file.getOriginalFilename();
+        log.info("开始上传：{}（{} 字节）", original, file == null ? 0 : file.getSize());
+        try {
+            if (file == null || file.isEmpty()) {
+                throw new IllegalArgumentException("文件为空");
+            }
+            String base = (original == null || original.trim().isEmpty())
+                    ? "file" : Paths.get(original).getFileName().toString();
+            if (base == null || base.isEmpty() || ".".equals(base) || "..".equals(base)) {
+                base = "file";
+            }
+            String name = uniqueName(base);
+            try (InputStream in = file.getInputStream()) {
+                Files.copy(in, filesDir.resolve(name), StandardCopyOption.REPLACE_EXISTING);
+            }
+            log.info("上传文件成功：{} -> {}（{} 字节）", original, name, Files.size(filesDir.resolve(name)));
+            return fileInfo(filesDir.resolve(name));
+        } catch (Exception e) {
+            log.error("上传文件失败：原始文件名={}", original, e);
+            throw e;
         }
-        String original = file.getOriginalFilename();
-        String base = (original == null || original.trim().isEmpty())
-                ? "file" : Paths.get(original).getFileName().toString();
-        if (base == null || base.isEmpty() || ".".equals(base) || "..".equals(base)) {
-            base = "file";
-        }
-        String name = uniqueName(base);
-        try (InputStream in = file.getInputStream()) {
-            Files.copy(in, filesDir.resolve(name), StandardCopyOption.REPLACE_EXISTING);
-        }
-        return fileInfo(filesDir.resolve(name));
     }
 
     /** 列出所有文件 */
@@ -76,6 +89,10 @@ public class ZzzFileController {
             for (Path p : paths) {
                 list.add(fileInfo(p));
             }
+            log.info("列出文件：共 {} 个", paths.size());
+        } catch (Exception e) {
+            log.error("列出文件失败", e);
+            throw e;
         }
         return list;
     }
@@ -85,38 +102,52 @@ public class ZzzFileController {
     public ResponseEntity<Resource> download(
             @PathVariable String name,
             @RequestParam(name = "preview", defaultValue = "0") int preview) throws Exception {
-        Path file = resolveFile(name);
-        if (file == null || !Files.exists(file)) {
-            return ResponseEntity.notFound().build();
+        try {
+            Path file = resolveFile(name);
+            if (file == null || !Files.exists(file)) {
+                log.warn("下载文件不存在：name={}", name);
+                return ResponseEntity.notFound().build();
+            }
+            String contentType = Files.probeContentType(file);
+            if (contentType == null) {
+                contentType = MediaType.APPLICATION_OCTET_STREAM_VALUE;
+            }
+            boolean inline = preview == 1;
+            ContentDisposition cd = (inline ? ContentDisposition.inline() : ContentDisposition.attachment())
+                    .filename(file.getFileName().toString(), StandardCharsets.UTF_8)
+                    .build();
+            Resource resource = new FileSystemResource(file);
+            log.info("下载文件：{}（{}）", file.getFileName(), inline ? "预览" : "附件");
+            return ResponseEntity.ok()
+                    .contentType(MediaType.parseMediaType(contentType))
+                    .header(HttpHeaders.CONTENT_DISPOSITION, cd.toString())
+                    .body(resource);
+        } catch (Exception e) {
+            log.error("下载文件失败：name={}", name, e);
+            throw e;
         }
-        String contentType = Files.probeContentType(file);
-        if (contentType == null) {
-            contentType = MediaType.APPLICATION_OCTET_STREAM_VALUE;
-        }
-        boolean inline = preview == 1;
-        ContentDisposition cd = (inline ? ContentDisposition.inline() : ContentDisposition.attachment())
-                .filename(file.getFileName().toString(), StandardCharsets.UTF_8)
-                .build();
-        Resource resource = new FileSystemResource(file);
-        return ResponseEntity.ok()
-                .contentType(MediaType.parseMediaType(contentType))
-                .header(HttpHeaders.CONTENT_DISPOSITION, cd.toString())
-                .body(resource);
     }
 
     /** 删除文件 */
     @DeleteMapping("/api/zzz/files/{name}")
     public synchronized Map<String, Object> delete(@PathVariable String name) throws Exception {
-        Path file = resolveFile(name);
-        Map<String, Object> m = new LinkedHashMap<>();
-        if (file != null && Files.exists(file)) {
-            Files.delete(file);
-            m.put("deleted", true);
-        } else {
-            m.put("deleted", false);
+        try {
+            Path file = resolveFile(name);
+            Map<String, Object> m = new LinkedHashMap<>();
+            if (file != null && Files.exists(file)) {
+                Files.delete(file);
+                m.put("deleted", true);
+                log.info("删除文件：{}", name);
+            } else {
+                m.put("deleted", false);
+                log.warn("删除文件不存在：{}", name);
+            }
+            m.put("name", name);
+            return m;
+        } catch (Exception e) {
+            log.error("删除文件失败：name={}", name, e);
+            throw e;
         }
-        m.put("name", name);
-        return m;
     }
 
     /** 一键清空所有文件 */
@@ -129,6 +160,10 @@ public class ZzzFileController {
                 Files.delete(p);
                 count++;
             }
+            log.warn("清空全部文件：共 {} 个", count);
+        } catch (Exception e) {
+            log.error("清空文件失败", e);
+            throw e;
         }
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("deleted", true);
