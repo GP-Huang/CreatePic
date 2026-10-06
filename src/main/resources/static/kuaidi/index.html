@@ -95,6 +95,15 @@
     display: inline-block; background: #e7f7ef; color: var(--ok);
     border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 700;
   }
+  .tag-part {
+    display: inline-block; background: #fff3e0; color: #e8890c;
+    border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 700;
+  }
+  .tag-unmatched {
+    display: inline-block; background: #fdecec; color: var(--err);
+    border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 700;
+  }
+  tbody tr.unmatched td { background: #fffafa; }
   .empty { text-align: center; color: var(--ink2); padding: 22px 0; font-size: 13px; }
 
   .hint { margin-top: 4px; font-size: 12px; color: #b0a89c; line-height: 1.7; padding: 0 4px; }
@@ -168,6 +177,7 @@
 <div class="toast" id="toast"></div>
 
 <script src="zxing.js"></script>
+<script src="zbar-wasm.js"></script>
 <script>
   const $ = id => document.getElementById(id);
   const input = $('scanInput');
@@ -185,6 +195,10 @@
     return String(s).replace(/[&<>"']/g, c => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     }[c]));
+  }
+
+  function nl(s) {
+    return esc(s == null ? '' : String(s)).replace(/\n/g, '<br>');
   }
 
   async function loadData() {
@@ -210,9 +224,14 @@
     rows.forEach(row => {
       const tr = document.createElement('tr');
       if (row.done) tr.className = 'done';
+      if (row.unmatched) tr.className = 'unmatched';
       if (lastRow && row.row === lastRow) tr.className = 'hit';
-      const g = row.done ? '<span class="tag">已取件</span>' : (esc(row.g) || '—');
-      tr.innerHTML = `<td>${row.row}</td><td>${esc(row.f)}</td><td>${g}</td><td>${esc(row.h) || '—'}</td>`;
+      let g;
+      if (row.done) g = '<span class="tag">已取件</span>';
+      else if (row.partial) g = '<span class="tag-part">部分取件</span>';
+      else g = esc(row.g) || '—';
+      const fCell = row.unmatched ? '<span class="tag-unmatched">未找到</span>' : (nl(row.f) || '—');
+      tr.innerHTML = `<td>${row.row}</td><td>${fCell}</td><td>${g}</td><td>${nl(row.h) || '—'}</td>`;
       tbody.appendChild(tr);
     });
   }
@@ -311,17 +330,29 @@
     });
   }
 
-  // Chrome/Edge 自带 BarcodeDetector（Google ML，识别力接近微信），优先用它，ZXing 兜底
+  // Chrome/Edge 自带 BarcodeDetector（Google ML，识别力接近微信），优先用它；其次 zbar-wasm（ZBar 强一维码引擎），最后 ZXing
   const hasBarcodeDetector = ('BarcodeDetector' in window);
+  const hasZbarWasm = !!window.zbarWasm;
 
   async function decodeImage(file) {
     if (hasBarcodeDetector) {
       try {
         const bitmap = await createImageBitmap(file);
-        const detector = new BarcodeDetector();
-        const codes = await detector.detect(bitmap);
+        const codes = await (new BarcodeDetector()).detect(bitmap);
         if (codes && codes.length) return codes[0].rawValue;
-      } catch (e) { /* 继续走 ZXing 兜底 */ }
+      } catch (e) { /* 继续 */ }
+    }
+    if (hasZbarWasm) {
+      try {
+        const img = await loadImage(file);
+        const canvas = document.createElement('canvas');
+        canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0);
+        const symbols = await zbarWasm.scanImageData(ctx.getImageData(0, 0, canvas.width, canvas.height));
+        if (symbols && symbols.length) return symbols[0].decode();
+      } catch (e) { /* 继续 */ }
     }
     const img = await loadImage(file);
     const reader = new ZXing.BrowserMultiFormatReader(zxHints());
@@ -352,7 +383,7 @@
   // 实时摄像头扫（仅 HTTPS / localhost 安全上下文可用）
   let liveReader = null, liveStream = null, liveTimer = null, liveActive = false;
   const liveSupported = !!(window.isSecureContext && navigator.mediaDevices
-    && navigator.mediaDevices.getUserMedia && (hasBarcodeDetector || (window.ZXing && ZXing.BrowserMultiFormatReader)));
+    && navigator.mediaDevices.getUserMedia && (hasBarcodeDetector || hasZbarWasm || (window.ZXing && ZXing.BrowserMultiFormatReader)));
   if (liveSupported) $('liveBtn').style.display = '';
 
   async function startLive() {
@@ -362,29 +393,50 @@
       $('liveOverlay').style.display = 'flex';
       const video = $('liveVideo');
 
-      if (hasBarcodeDetector) {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
-        liveStream = stream;
-        video.srcObject = stream;
-        await video.play();
-        const detector = new BarcodeDetector();
-        const scan = async () => {
-          if (!liveActive) return;
-          try {
-            const codes = await detector.detect(video);
-            if (codes && codes.length) { onCode(codes[0].rawValue); return; }
-          } catch (e) {}
-          liveTimer = requestAnimationFrame(scan);
-        };
-        scan();
-      } else {
+      // 只有 ZXing 可用时，用它自己的 getUserMedia
+      if (!hasBarcodeDetector && !hasZbarWasm) {
         liveReader = new ZXing.BrowserMultiFormatReader(zxHints());
         await liveReader.decodeFromConstraints(
           { video: { facingMode: 'environment' }, audio: false },
           video,
           (result) => { if (result) onCode(result.getText()); }
         );
+        return;
       }
+
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+      liveStream = stream;
+      video.srcObject = stream;
+      await video.play();
+
+      const detector = hasBarcodeDetector ? new BarcodeDetector() : null;
+      const canvas = detector ? null : document.createElement('canvas');
+      const ctx = detector ? null : canvas.getContext('2d', { willReadFrequently: true });
+
+      const scan = async () => {
+        if (!liveActive) return;
+        let code = null;
+        try {
+          if (detector) {
+            const codes = await detector.detect(video);
+            if (codes && codes.length) code = codes[0].rawValue;
+          } else if (canvas) {
+            const vw = video.videoWidth, vh = video.videoHeight;
+            if (vw && vh) {
+              const scale = Math.min(1, 800 / vw);
+              canvas.width = Math.max(1, Math.round(vw * scale));
+              canvas.height = Math.max(1, Math.round(vh * scale));
+              ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+              ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+              const symbols = await zbarWasm.scanImageData(ctx.getImageData(0, 0, canvas.width, canvas.height));
+              if (symbols && symbols.length) code = symbols[0].decode();
+            }
+          }
+        } catch (e) {}
+        if (code) { onCode(code); return; }
+        liveTimer = setTimeout(scan, detector ? 120 : 200);
+      };
+      scan();
     } catch (e) {
       showToast('无法打开摄像头：' + e.message, false);
       stopLive();
@@ -395,7 +447,7 @@
     liveActive = false;
     $('liveBtn').textContent = '🎥 实时扫';
     $('liveOverlay').style.display = 'none';
-    if (liveTimer) { cancelAnimationFrame(liveTimer); liveTimer = null; }
+    if (liveTimer) { clearTimeout(liveTimer); liveTimer = null; }
     if (liveStream) { liveStream.getTracks().forEach(t => t.stop()); liveStream = null; }
     const video = $('liveVideo');
     if (video) video.srcObject = null;
