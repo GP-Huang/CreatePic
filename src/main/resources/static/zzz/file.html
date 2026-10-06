@@ -417,13 +417,18 @@ function uploadOne(item) {
         item.row.classList.add('done');
         resolve(true);
       } else {
-        item.row.querySelector('.ustate').textContent = '✗ 失败';
+        let msg = '✗ 失败(' + xhr.status + ')';
+        try {
+          const d = JSON.parse(xhr.responseText);
+          if (d && d.error) msg += '：' + d.error;
+        } catch (e) {}
+        item.row.querySelector('.ustate').textContent = msg;
         item.row.classList.add('fail');
         resolve(false);
       }
     };
     xhr.onerror = () => {
-      item.row.querySelector('.ustate').textContent = '✗ 失败';
+      item.row.querySelector('.ustate').textContent = '✗ 网络错误（未到服务器）';
       item.row.classList.add('fail');
       resolve(false);
     };
