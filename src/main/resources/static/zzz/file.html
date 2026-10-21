@@ -170,8 +170,8 @@
   </div>
 
   <div class="tabs">
-    <a href="/zzz/">📝 文字中转站</a>
-    <a href="/zzz/file.html" class="active">📁 文件中转站</a>
+    <a id="tabText" href="/zzz/">📝 文字中转站</a>
+    <a id="tabFile" href="/zzz/file.html" class="active">📁 文件中转站</a>
   </div>
 
   <div class="status" id="status">加载中…</div>
@@ -225,6 +225,12 @@ const uploadList = document.getElementById('uploadList');
 const upTitle = document.getElementById('upTitle');
 let currentFiles = [];
 
+const segs = location.pathname.split('/').filter(Boolean);
+const ROOM = (segs.length >= 2 && segs[1] === 'zzz') ? decodeURIComponent(segs[0]) : null;
+const API = ROOM ? '/' + encodeURIComponent(ROOM) + '/api/zzz' : '/api/zzz';
+document.getElementById('tabText').href = ROOM ? '/' + encodeURIComponent(ROOM) + '/zzz/' : '/zzz/';
+document.getElementById('tabFile').href = ROOM ? '/' + encodeURIComponent(ROOM) + '/zzz/file.html' : '/zzz/file.html';
+
 function toast(msg, cls) {
   const t = document.getElementById('toast');
   t.textContent = msg;
@@ -248,7 +254,12 @@ function fmtTime(ms) {
 
 async function loadFiles() {
   try {
-    const r = await fetch('/api/zzz/files');
+    const r = await fetch(API + '/files');
+    if (r.status === 404) {
+      statusEl.textContent = '地址不存在';
+      statusEl.className = 'status err';
+      return;
+    }
     const files = await r.json();
     render(files);
     statusEl.textContent = files.length ? '共 ' + files.length + ' 个文件' : '暂无文件';
@@ -351,7 +362,7 @@ async function removeFile(btn) {
   const f = fileOf(btn);
   if (!confirm('确定删除「' + f.name + '」吗？')) return;
   try {
-    await fetch('/api/zzz/files/' + encodeURIComponent(f.name), { method: 'DELETE' });
+    await fetch(API + '/files/' + encodeURIComponent(f.name), { method: 'DELETE' });
     toast('已删除', 'ok');
     loadFiles();
   } catch (e) {
@@ -402,7 +413,7 @@ function uploadOne(item) {
     const xhr = new XMLHttpRequest();
     const fd = new FormData();
     fd.append('file', item.file);
-    xhr.open('POST', '/api/zzz/files');
+    xhr.open('POST', API + '/files');
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) {
         const pct = Math.round(e.loaded / e.total * 100);
@@ -454,7 +465,7 @@ document.getElementById('upClose').addEventListener('click', () => { uploadPanel
 document.getElementById('clearAllBtn').addEventListener('click', async () => {
   if (!confirm('确定清空所有文件吗？此操作不可恢复！')) return;
   try {
-    const r = await fetch('/api/zzz/files', { method: 'DELETE' });
+    const r = await fetch(API + '/files', { method: 'DELETE' });
     const d = await r.json().catch(() => ({}));
     toast('已清空 ' + (d.count || 0) + ' 个文件', 'ok');
     loadFiles();

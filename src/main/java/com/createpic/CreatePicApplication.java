@@ -5,7 +5,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 @EnableScheduling
-@SpringBootApplication(scanBasePackages = {"com.createpic", "com.jihuapic", "com.zzz", "com.kuaidi"})
+@SpringBootApplication(scanBasePackages = {"com.createpic", "com.jihuapic", "com.zzz", "com.kuaidi", "com.dianpu"})
 public class CreatePicApplication {
 
     public static void main(String[] args) {

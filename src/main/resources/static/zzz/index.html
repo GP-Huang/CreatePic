@@ -84,8 +84,8 @@
   </div>
 
   <div class="tabs">
-    <a href="/zzz/" class="active">📝 文字中转站</a>
-    <a href="/zzz/file.html">📁 文件中转站</a>
+    <a id="tabText" href="/zzz/" class="active">📝 文字中转站</a>
+    <a id="tabFile" href="/zzz/file.html">📁 文件中转站</a>
   </div>
 
   <div class="status" id="status">加载中…</div>
@@ -112,6 +112,12 @@ let saveTimer = null;
 let lastSaved = '';
 let polling = null;
 
+const segs = location.pathname.split('/').filter(Boolean);
+const ROOM = (segs.length >= 2 && segs[1] === 'zzz') ? decodeURIComponent(segs[0]) : null;
+const API = ROOM ? '/' + encodeURIComponent(ROOM) + '/api/zzz' : '/api/zzz';
+document.getElementById('tabText').href = ROOM ? '/' + encodeURIComponent(ROOM) + '/zzz/' : '/zzz/';
+document.getElementById('tabFile').href = ROOM ? '/' + encodeURIComponent(ROOM) + '/zzz/file.html' : '/zzz/file.html';
+
 function toast(msg, cls) {
   const t = document.getElementById('toast');
   t.textContent = msg;
@@ -122,7 +128,12 @@ function toast(msg, cls) {
 
 async function load() {
   try {
-    const r = await fetch('/api/zzz/text');
+    const r = await fetch(API + '/text');
+    if (r.status === 404) {
+      statusEl.textContent = '地址不存在';
+      statusEl.className = 'status err';
+      return;
+    }
     const d = await r.json();
     box.value = d.text || '';
     lastSaved = d.text || '';
@@ -140,7 +151,7 @@ function save() {
     const text = box.value;
     if (text === lastSaved) return;
     try {
-      const r = await fetch('/api/zzz/text', {
+      const r = await fetch(API + '/text', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text })
@@ -181,7 +192,7 @@ async function doCopy() {
 async function doClear() {
   box.value = '';
   box.focus();
-  await fetch('/api/zzz/text', {
+  await fetch(API + '/text', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ text: '' })
@@ -204,7 +215,7 @@ load();
 polling = setInterval(async () => {
   if (document.activeElement === box) return;
   try {
-    const r = await fetch('/api/zzz/text');
+    const r = await fetch(API + '/text');
     const d = await r.json();
     if (d.text !== box.value && d.text !== lastSaved) {
       box.value = d.text || '';

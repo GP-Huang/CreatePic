@@ -1,5 +1,8 @@
 server:
   port: 8080
+  tomcat:
+    # 慢速上传（大文件/手机弱网）时不超时：默认 60s 会导致 SocketTimeoutException 上传失败
+    connection-timeout: 1800s
 
 spring:
   servlet:
@@ -64,16 +67,30 @@ jihua:
     key: ${JIHUA_PROVIDER_KEY:}
     model: ${JIHUA_PROVIDER_MODEL:}
 
+# 房间（多人隔离：快递 + 中转站）配置
+room:
+  work-dir: ./data/room
+  admin-key: ${ROOM_ADMIN_KEY:hgp123456}
+
 # 文字中转站（电脑输入 → 手机复制）配置
 zzz:
   work-dir: ./data/zzz
 
-# 快递入库（扫码比对）配置：Excel 放固定目录，F=快递单号 G=状态 H=扫码值
+# 快递入库（扫码比对）配置：Excel 放固定目录，文件用上传时的原名，F=快递单号 G=状态 H=扫码值
 kuaidi:
   work-dir: ./data/kuaidi
-  file: 转寄洛西.xlsx
+
+# 店铺模块配置：dxt，更多店铺（fsg/zds）后续在此并列新增
+# 说明：上游登录字段 userName 即手机号
+# 账号/密码可直接填固定值，也可用环境变量覆盖（Linux 下在 start.sh 里 export DXT_USERNAME / DXT_PASSWORD 即可）
+dxt:
+  base-url: https://ch.miro13141927.com/api
+  username: ${DXT_USERNAME:13155870330}
+  password: ${DXT_PASSWORD:HMCLH123456}
+  work-dir: ./data/dianpu/dxt
 
 logging:
   level:
     com.createpic: info
     com.jihuapic: info
+    com.dianpu: info
