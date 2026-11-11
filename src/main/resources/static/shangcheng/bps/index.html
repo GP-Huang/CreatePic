@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>bps</title>
+<style>
+  body { font-family: system-ui, -apple-system, "Microsoft YaHei", sans-serif; background:#f5f6f8; display:flex; justify-content:center; padding-top:60px; margin:0; }
+  .status { margin:8px 0 16px; font-size:13px; color:#666; white-space:pre-wrap; word-break:break-all; text-align:center; min-height:18px; }
+  .ok { color:#18a058; }
+  .err { color:#d03050; }
+  /* 商家管理接口页 */
+  .hidden { display:none !important; }
+  .mgr { max-width:640px; margin:0 auto; width:100%; }
+  .mgr h1 { font-size:20px; margin:0 0 16px; text-align:center; }
+  .search-bar { display:flex; gap:10px; margin-bottom:10px; }
+  .search-bar input { flex:1; padding:10px 12px; border:1px solid #ddd; border-radius:10px; font-size:14px; outline:none; box-sizing:border-box; }
+  .search-bar button { width:auto; padding:10px 18px; background:#4f6ef2; color:#fff; font-size:15px; border:none; border-radius:6px; cursor:pointer; }
+  .shop-list { display:flex; flex-direction:column; gap:12px; }
+  .shop-row { display:flex; align-items:center; gap:10px; }
+  .shop-info {
+    flex:1; display:flex; align-items:center; gap:12px; padding:14px 16px;
+    background:#fff; border-radius:14px; box-shadow:0 4px 18px rgba(0,0,0,.08); min-width:0;
+  }
+  .shop-name { flex:1; font-size:15px; font-weight:700; color:#20233a; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .shop-rate { font-size:15px; font-weight:900; color:#e05260; white-space:nowrap; }
+  .divider { width:1px; align-self:stretch; background:#e8eaf6; flex-shrink:0; }
+  .op-btn {
+    width:40px; height:40px; border-radius:12px; border:none; cursor:pointer;
+    font-size:20px; font-weight:700; color:#fff; flex-shrink:0; line-height:1;
+  }
+  .op-btn.plus { background:#22a06b; }
+  .op-btn.plus.added { background:#b9c0d4; }
+  .op-btn.minus { background:#e05260; }
+  .empty { text-align:center; color:#9aa0b4; font-size:13px; padding:24px 0; }
+  .shop-count { text-align:center; margin-top:14px; font-size:13px; color:#9aa0b4; }
+  /* 添加店铺弹窗 */
+  .modal { position:fixed; inset:0; background:rgba(0,0,0,.4); display:none; align-items:center; justify-content:center; z-index:99; }
+  .modal.show { display:flex; }
+  .modal-card { background:#fff; border-radius:14px; padding:20px; width:320px; box-shadow:0 8px 30px rgba(0,0,0,.2); }
+  .modal-card h3 { font-size:16px; margin:0 0 6px; word-break:break-all; }
+  .modal-card .sub2 { font-size:12px; color:#888; margin-bottom:14px; }
+  .modal-card label { display:block; font-size:13px; color:#555; margin-bottom:6px; }
+  .modal-card select { width:100%; padding:10px; border:1px solid #ddd; border-radius:8px; font-size:14px; margin-bottom:8px; box-sizing:border-box; }
+  .btn-link2 { width:auto; padding:8px 12px; background:#eef1ff; color:#4f6ef2; font-size:13px; border:none; border-radius:6px; cursor:pointer; }
+  .brand-actions { display:flex; gap:8px; margin-bottom:8px; }
+  .btn-danger { background:#fdecec; color:#d03050; }
+  .modal-btns { display:flex; gap:10px; margin-top:14px; }
+  .modal-btns button { flex:1; padding:10px 14px; border:none; border-radius:6px; font-size:14px; cursor:pointer; }
+  .btn-cancel { background:#eee; color:#333; }
+  .btn-confirm { background:#4f6ef2; color:#fff; }
+</style>
+</head>
+<body>
+<div class="mgr" id="mainView">
+  <h1>BPS商家管理</h1>
+  <div class="search-bar">
+    <input type="text" id="searchInput" placeholder="搜索店铺 / 品牌 / 品类" autocomplete="off">
+    <button id="searchBtn">搜索</button>
+  </div>
+  <div class="status" id="status"></div>
+  <div class="shop-list" id="shopList"></div>
+  <div class="shop-count" id="shopCount"></div>
+</div>
+
+<div class="modal" id="addModal">
+  <div class="modal-card">
+    <h3 id="modalShopName"></h3>
+    <div class="sub2" id="modalShopRate"></div>
+    <label>品牌</label>
+    <select id="brandSelect"></select>
+    <div class="brand-actions">
+      <button type="button" class="btn-link2" id="addBrandBtn">＋ 添加品牌</button>
+      <button type="button" class="btn-link2 btn-danger" id="deleteBrandBtn">删除品牌</button>
+    </div>
+    <div class="modal-btns">
+      <button type="button" class="btn-cancel" id="cancelBtn">取消</button>
+      <button type="button" class="btn-confirm" id="confirmBtn">确定</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = '/api/bps';
+const statusEl = document.getElementById('status');
+const searchInput = document.getElementById('searchInput');
+const searchBtn = document.getElementById('searchBtn');
+const shopList = document.getElementById('shopList');
+const shopCount = document.getElementById('shopCount');
+let addedNames = new Set();
+
+function setStatus(text, cls) {
+  statusEl.textContent = text || '';
+  statusEl.className = 'status ' + (cls || '');
+}
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+async function loadItems(keyword) {
+  shopList.innerHTML = '<div class="empty">加载中…</div>';
+  setStatus('');
+  try {
+    const res = await fetch(API + '/catalog/items?keyword=' + encodeURIComponent(keyword || ''));
+    const data = await res.json();
+    if (!res.ok) {
+      shopList.innerHTML = '<div class="empty">' + esc(data.error || '加载失败') + '</div>';
+      setStatus(data.error || '加载失败', 'err');
+      return;
+    }
+    const items = data.items || [];
+    if (!items.length) {
+      shopList.innerHTML = '<div class="empty">暂无商家</div>';
+      shopCount.textContent = '共 0 个直播间';
+      return;
+    }
+    shopList.innerHTML = '';
+    items.forEach(it => {
+      const row = document.createElement('div');
+      row.className = 'shop-row';
+      row.innerHTML =
+        '<div class="shop-info">' +
+          '<span class="shop-name" title="' + esc(it.shopName) + '">' + esc(it.shopName) + '</span>' +
+          '<span class="divider"></span>' +
+          '<span class="shop-rate">' + (it.commissionRate != null ? it.commissionRate + '%' : '0%') + '</span>' +
+        '</div>' +
+        '<button class="op-btn plus">+</button>' +
+        '<button class="op-btn minus">−</button>';
+      row.dataset.shareLink = it.shareLink || '';
+      row.dataset.shopName = it.shopName || '';
+      row.dataset.brandName = it.brandName || '';
+      row.dataset.commissionRate = it.commissionRate != null ? it.commissionRate : '0';
+      row.dataset.expireTime = it.expireTime || '';
+      shopList.appendChild(row);
+    });
+    renderAddedState();
+    shopCount.textContent = '共 ' + items.length + ' 个直播间';
+  } catch (e) {
+    shopList.innerHTML = '<div class="empty">网络错误</div>';
+    setStatus('网络错误：' + e.message, 'err');
+  }
+}
+
+async function loadAddedShops() {
+  try {
+    const res = await fetch(API + '/shops');
+    const data = await res.json();
+    addedNames = new Set((data.shops || []).map(s => s.shopName));
+  } catch (e) {
+    addedNames = new Set();
+  }
+}
+
+function renderAddedState() {
+  shopList.querySelectorAll('.shop-row').forEach(row => {
+    const added = addedNames.has(row.dataset.shopName);
+    const plus = row.querySelector('.op-btn.plus');
+    plus.classList.toggle('added', added);
+    plus.textContent = added ? '✓' : '+';
+  });
+}
+
+let currentShop = null;
+/** 上次选过的品牌：下次打开弹窗默认带出来；存 localStorage，刷新/重开页面也保留（与 DXT/FSG/ZDS 一致） */
+const LAST_BRAND_KEY = 'bps.lastBrand';
+let lastBrand = (() => {
+  try { return localStorage.getItem(LAST_BRAND_KEY) || null; } catch (e) { return null; }
+})();
+
+function rememberBrand(logo) {
+  if (!logo) return;
+  lastBrand = logo;
+  try { localStorage.setItem(LAST_BRAND_KEY, logo); } catch (e) { /* 忽略隐私模式报错 */ }
+}
+
+function openAddModal(row) {
+  currentShop = {
+    shopName: row.dataset.shopName,
+    shareLink: row.dataset.shareLink,
+    brandName: row.dataset.brandName,
+    commissionRate: row.dataset.commissionRate,
+    expireTime: row.dataset.expireTime
+  };
+  document.getElementById('modalShopName').textContent = currentShop.shopName;
+  let sub = '返利率 ' + (currentShop.commissionRate || 0) + '%';
+  if (currentShop.expireTime) sub += ' · 失效 ' + currentShop.expireTime;
+  document.getElementById('modalShopRate').textContent = sub;
+  document.getElementById('addModal').classList.add('show');
+  // 优先带出上次选的品牌，没选过才尝试上游品牌名（且必须是本地已有品牌）
+  loadBrands(lastBrand || currentShop.brandName);
+}
+
+/**
+ * 品牌下拉：只列本地已维护的品牌，绝不自动新建。
+ * 上游 brandName 常是店铺/达人相关名（如「PRAMY柏瑞美美妆授权号」），不能当品牌用；
+ * 只有当上游品牌名与本地某个品牌完全一样时才自动选中，否则让用户自己选。
+ */
+async function loadBrands(upstreamBrand) {
+  const sel = document.getElementById('brandSelect');
+  sel.innerHTML = '<option value="">加载中…</option>';
+  let brands = [];
+  try {
+    const res = await fetch(API + '/brands');
+    const data = await res.json();
+    brands = data.brands || [];
+  } catch (e) {
+    brands = [];
+  }
+  brands.sort((a, b) => String(a.logo).localeCompare(String(b.logo), 'zh'));
+  sel.innerHTML = '';
+  const first = document.createElement('option');
+  first.value = '';
+  first.textContent = brands.length ? '请选择品牌' : '暂无品牌，请先点「＋ 添加品牌」';
+  sel.appendChild(first);
+  brands.forEach(b => {
+    const opt = document.createElement('option');
+    opt.value = b.logo;
+    opt.textContent = b.logo;
+    sel.appendChild(opt);
+  });
+  const want = (upstreamBrand || '').trim();
+  if (want && brands.some(b => b.logo === want)) {
+    sel.value = want;
+  }
+}
+
+async function addBrand() {
+  const name = prompt('请输入品牌名字');
+  if (!name || !name.trim()) return;
+  try {
+    const res = await fetch(API + '/brands', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ logo: name.trim() })
+    });
+    const data = await res.json();
+    if (!res.ok) { alert(data.error || '添加品牌失败'); return; }
+    rememberBrand(name.trim());
+    await loadBrands(name.trim());
+    setStatus('已添加品牌：' + name.trim(), 'ok');
+  } catch (e) {
+    alert('网络错误');
+  }
+}
+
+async function deleteBrand() {
+  const logo = document.getElementById('brandSelect').value;
+  if (!logo) { alert('请选择品牌'); return; }
+  if (!confirm('确定删除品牌「' + logo + '」？该品牌在本商城的所有店铺都会被删除。')) return;
+  try {
+    const res = await fetch(API + '/brands/' + encodeURIComponent(logo), { method: 'DELETE' });
+    const data = await res.json();
+    if (!res.ok) { alert(data.error || '删除失败'); return; }
+    closeModal();
+    await loadAddedShops();
+    loadItems(searchInput.value);
+  } catch (e) {
+    alert('网络错误');
+  }
+}
+
+async function confirmAdd() {
+  const logo = document.getElementById('brandSelect').value;
+  if (!logo) { alert('请选择品牌（没有合适的先点「＋ 添加品牌」）'); return; }
+  if (!currentShop) { closeModal(); return; }
+  const shop = currentShop;
+  try {
+    const res = await fetch(API + '/shops', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        logo: logo,
+        shopName: shop.shopName,
+        shareLink: shop.shareLink,
+        expireTime: shop.expireTime,
+        commissionRate: shop.commissionRate
+      })
+    });
+    let data = {};
+    try { data = await res.json(); } catch (e) { data = {}; }
+    if (!res.ok) { alert(data.error || '添加失败'); return; }
+    addedNames.add(shop.shopName);
+    renderAddedState();
+    closeModal();
+    rememberBrand(logo);       // 记住这次选的品牌，下次弹窗默认带出
+    setStatus('已加入：' + shop.shopName + '（品牌 ' + logo + '）', 'ok');
+  } catch (e) {
+    alert('网络错误：' + e.message);
+  }
+}
+
+function closeModal() {
+  document.getElementById('addModal').classList.remove('show');
+  currentShop = null;
+}
+
+async function removeShop(name) {
+  if (!confirm('确定移除该店铺？')) return;
+  try {
+    const res = await fetch(API + '/shops/' + encodeURIComponent(name), { method: 'DELETE' });
+    const data = await res.json();
+    if (!res.ok) { alert(data.error || '移除失败'); return; }
+    addedNames.delete(name);
+    renderAddedState();
+  } catch (e) {
+    alert('网络错误');
+  }
+}
+
+searchBtn.addEventListener('click', () => loadItems(searchInput.value));
+searchInput.addEventListener('keydown', e => { if (e.key === 'Enter') loadItems(searchInput.value); });
+
+shopList.addEventListener('click', e => {
+  const btn = e.target.closest('.op-btn');
+  if (!btn) return;
+  const row = btn.closest('.shop-row');
+  const name = row.dataset.shopName;
+  if (btn.classList.contains('plus')) {
+    openAddModal(row);
+  } else if (btn.classList.contains('minus')) {
+    removeShop(name);
+  }
+});
+
+document.getElementById('cancelBtn').addEventListener('click', closeModal);
+document.getElementById('confirmBtn').addEventListener('click', confirmAdd);
+document.getElementById('addBrandBtn').addEventListener('click', addBrand);
+document.getElementById('deleteBrandBtn').addEventListener('click', deleteBrand);
+
+(async function init() {
+  try {
+    const res = await fetch(API + '/status');
+    const data = await res.json();
+    setStatus(data.loggedIn ? '' : '首次使用会自动登录（账号来自配置）');
+  } catch (e) { /* ignore */ }
+  await loadAddedShops();
+  loadItems('');
+})();
+</script>
+</body>
+</html>

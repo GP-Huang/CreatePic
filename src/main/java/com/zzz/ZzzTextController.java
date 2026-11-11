@@ -91,6 +91,24 @@ public class ZzzTextController {
         return roomPage(room);
     }
 
+    /** 房间商城页面 */
+    @GetMapping("/{room}/zzz/merchant.html")
+    public Object roomMerchantPage(@PathVariable String room) {
+        if (!roomStore.exists(room)) {
+            return RoomStore.notFound(room);
+        }
+        return "forward:/zzz/merchant.html";
+    }
+
+    /** 房间地址库页面 */
+    @GetMapping("/{room}/zzz/address.html")
+    public Object roomAddressPage(@PathVariable String room) {
+        if (!roomStore.exists(room)) {
+            return RoomStore.notFound(room);
+        }
+        return "forward:/zzz/address.html";
+    }
+
     /** 读取当前文字 */
     @GetMapping("/api/zzz/text")
     @ResponseBody

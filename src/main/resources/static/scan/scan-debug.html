@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>扫码诊断</title>
+<style>
+  :root { --ok:#22a06b; --err:#e05260; --ink:#20233a; --ink2:#6b7186; --line:#e8eaf6; }
+  * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  body { font-family:"Microsoft YaHei","PingFang SC",-apple-system,sans-serif; background:#f4f7fa; color:var(--ink); padding:14px; }
+  .wrap { max-width:760px; margin:0 auto; }
+  h1 { font-size:19px; margin-bottom:8px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:12px; }
+  .card h3 { font-size:14px; margin-bottom:8px; color:var(--ink2); }
+  .kv { font-size:13px; line-height:1.9; word-break:break-all; }
+  .kv b { color:var(--ink); }
+  .ok { color:var(--ok); font-weight:700; }
+  .bad { color:var(--err); font-weight:700; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:10px; font-size:13px; }
+  button { border:0; border-radius:10px; padding:10px 14px; font-size:14px; font-weight:800; color:#fff; background:var(--ok); cursor:pointer; font-family:inherit; }
+  button.ghost { background:#fff; color:var(--ink2); border:1px solid var(--line); }
+  button:active { transform:scale(.97); }
+  select { padding:8px 10px; border:1px solid var(--line); border-radius:9px; font-size:13px; background:#fff; font-family:inherit; }
+  video { width:100%; max-height:42vh; background:#000; border-radius:12px; display:block; }
+  canvas#c { width:100%; max-width:520px; background:#eef1f6; border-radius:10px; display:block; border:1px solid var(--line); }
+  .hint { font-size:12px; color:var(--ink2); margin:10px 0 6px; }
+  #stats { font-size:13px; line-height:1.9; }
+  #log { margin-top:8px; font-size:12px; line-height:1.75; color:var(--ink2); max-height:220px; overflow:auto; background:#f8f9fc; border-radius:10px; padding:8px 10px; }
+  #log div { border-bottom:1px dashed #e6e9f2; padding:2px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🔍 扫码诊断</h1>
+
+  <div class="card">
+    <h3>① 环境信息（这些决定“能不能用摄像头/用哪个引擎”）</h3>
+    <div class="kv" id="env">检测中…</div>
+  </div>
+
+  <div class="card">
+    <h3>② 取景 + 逐引擎实测</h3>
+    <div class="row">
+      <button id="btnStart">▶ 启动摄像头</button>
+      <button id="btnStop" class="ghost">■ 停止</button>
+      <button id="btnTorch" class="ghost" style="display:none">🔅 手电</button>
+    </div>
+    <div class="row">
+      <label>分辨率 <select id="res"><option value="1920">1920</option><option value="1280" selected>1280</option><option value="640">640</option></select></label>
+      <label>送检区域 <select id="mode"><option value="band">band（中间横带 55%）</option><option value="full">full（整幅）</option><option value="rot90">rot90（转 90°）</option></select></label>
+      <label>引擎 <select id="eng"><option value="all">全部（按检测器→zbar→zxing）</option><option value="detector">只用 BarcodeDetector</option><option value="zbar">只用 zbar</option><option value="zxing">只用 ZXing</option></select></label>
+    </div>
+    <video id="v" playsinline muted></video>
+    <div class="hint">下面是“真正送进解码器的那张图”（和实时扫完全一样画法）：</div>
+    <canvas id="c" width="480" height="220"></canvas>
+  </div>
+
+  <div class="card">
+    <h3>③ 实时数据</h3>
+    <div id="stats">未启动</div>
+    <div id="log"></div>
+  </div>
+
+  <div class="card">
+    <h3>④ 用图片验证解码器（不走摄像头）</h3>
+    <div class="hint">拍一张面单照片选进来：能识别 → 解码器没问题，问题在取景（距离/光线/对焦/分辨率）；识别不了 → 解码器或面单本身的问题。</div>
+    <input type="file" id="file" accept="image/*">
+    <div id="fileOut" style="font-size:13px;margin-top:8px"></div>
+  </div>
+</div>
+
+<script>
+/* ============ 小工具 ============ */
+const envEl = document.getElementById('env');
+const logEl = document.getElementById('log');
+const statsEl = document.getElementById('stats');
+const video = document.getElementById('v');
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d', { willReadFrequently: true });
+
+let logCount = 0;
+function log(msg) {
+  const t = new Date().toTimeString().slice(0, 8);
+  const d = document.createElement('div');
+  d.textContent = '[' + t + '] ' + msg;
+  logEl.insertBefore(d, logEl.firstChild);
+  if (++logCount > 60) logEl.removeChild(logEl.lastChild);
+}
+
+function loadScript(src) {
+  return new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = src; s.async = true;
+    s.onload = () => res(true);
+    s.onerror = () => rej(new Error('加载失败 ' + src));
+    document.head.appendChild(s);
+  });
+}
+
+const ONE_D = ['code_128', 'code_39', 'code_93', 'codabar', 'ean_13', 'ean_8', 'itf', 'upc_a', 'upc_e'];
+const WANTED = ONE_D.concat(['qr_code']);
+
+/* ============ ① 环境 ============ */
+(async function env() {
+  const rows = [];
+  rows.push('HTTPS/安全上下文：' + (isSecureContext ? '<b class="ok">是 ✔</b>' : '<b class="bad">否 ✘（http 下浏览器禁止摄像头）</b>'));
+  rows.push('摄像头 API：' + (navigator.mediaDevices && navigator.mediaDevices.getUserMedia ? '<b class="ok">有 ✔</b>' : '<b class="bad">无 ✘</b>'));
+  rows.push('UA：' + navigator.userAgent);
+
+  let detFormats = null;
+  if ('BarcodeDetector' in window) {
+    try { detFormats = await BarcodeDetector.getSupportedFormats(); } catch (e) { detFormats = 'err:' + e.message; }
+    const has1d = Array.isArray(detFormats) && detFormats.some(f => ONE_D.indexOf(f) >= 0);
+    rows.push('BarcodeDetector：<b class="ok">存在</b>，支持格式：<b>' + (Array.isArray(detFormats) ? detFormats.join(', ') || '（空）' : detFormats) + '</b>'
+      + (has1d ? ' → <b class="ok">可用一维码 ✔</b>' : ' → <b class="bad">不支持任何一维码 ✘（实时扫会改走 zbar）</b>'));
+  } else {
+    rows.push('BarcodeDetector：<b class="bad">不存在</b>（Safari / 部分安卓浏览器）→ 必须靠 zbar');
+  }
+
+  let zbarOk = !!window.zbarWasm;
+  if (!zbarOk) { try { await loadScript('/kuaidi/zbar-wasm.js'); zbarOk = !!window.zbarWasm; } catch (e) { rows.push('zbar 脚本加载失败：' + e.message); } }
+  rows.push('zbar-wasm：' + (zbarOk ? '<b class="ok">已就绪 ✔</b>' : '<b class="bad">不可用 ✘</b>'));
+
+  let zxOk = !!(window.ZXing && window.ZXing.BrowserMultiFormatReader);
+  if (!zxOk) { try { await loadScript('/kuaidi/zxing.js'); zxOk = !!(window.ZXing && window.ZXing.BrowserMultiFormatReader); } catch (e) { rows.push('zxing 脚本加载失败：' + e.message); } }
+  rows.push('ZXing：' + (zxOk ? '<b class="ok">已就绪 ✔</b>' : '<b class="bad">不可用 ✘</b>'));
+
+  envEl.innerHTML = rows.map(r => '<div>' + r + '</div>').join('');
+})();
+
+/* ============ ② 摄像头 + 解码 ============ */
+let stream = null, track = null, running = false, frames = 0, hits = 0, vfc = null;
+let detector = null, detectorReady = false, torchOn = false, lastTick = 0;
+
+async function getDetector() {
+  if (detectorReady) return detector;
+  detectorReady = true;
+  if (!('BarcodeDetector' in window)) { detector = null; return null; }
+  try {
+    const sup = BarcodeDetector.getSupportedFormats ? await BarcodeDetector.getSupportedFormats() : [];
+    const hit = WANTED.filter(f => (sup || []).indexOf(f) >= 0);
+    if (sup && sup.length && !hit.some(f => ONE_D.indexOf(f) >= 0)) { detector = null; return null; }
+    detector = hit.length ? new BarcodeDetector({ formats: hit }) : new BarcodeDetector();
+  } catch (e) { detector = null; }
+  return detector;
+}
+
+document.getElementById('btnStart').onclick = async () => {
+  if (running) return;
+  const wantW = parseInt(document.getElementById('res').value, 10);
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: wantW }, height: { ideal: Math.round(wantW * 9 / 16) } },
+      audio: false
+    });
+  } catch (e) {
+    statsEl.innerHTML = '<b class="bad">打开摄像头失败：' + (e.name || '') + ' ' + (e.message || '') + '</b>';
+    log('getUserMedia 失败：' + e.name + ' / ' + e.message);
+    return;
+  }
+  track = stream.getVideoTracks()[0];
+  video.srcObject = stream;
+  await video.play();
+
+  const st = track.getSettings ? track.getSettings() : {};
+  const caps = track.getCapabilities ? track.getCapabilities() : {};
+  log('已启动 实际分辨率=' + st.width + 'x' + st.height + ' fps=' + (st.frameRate || '?'));
+  log('能力：torch=' + !!caps.torch + ' zoom=' + (caps.zoom ? caps.zoom.min + '~' + caps.zoom.max : '无') + ' focusMode=' + (caps.focusMode || '无'));
+  if (caps.torch) document.getElementById('btnTorch').style.display = '';
+  try {
+    if (caps.focusMode && caps.focusMode.indexOf('continuous') >= 0) track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+  } catch (e) {}
+
+  running = true; frames = 0; hits = 0; lastTick = 0;
+  loop();
+};
+
+document.getElementById('btnStop').onclick = stop;
+
+function stop() {
+  running = false;
+  if (vfc && video.cancelVideoFrameCallback) { try { video.cancelVideoFrameCallback(vfc); } catch (e) {} }
+  vfc = null;
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  video.srcObject = null;
+  statsEl.textContent = '已停止（共扫 ' + frames + ' 帧，识别 ' + hits + ' 次）';
+}
+
+document.getElementById('btnTorch').onclick = async () => {
+  if (!track) return;
+  torchOn = !torchOn;
+  try { await track.applyConstraints({ advanced: [{ torch: torchOn }] }); } catch (e) { torchOn = !torchOn; log('手电切换失败：' + e.message); }
+  document.getElementById('btnTorch').textContent = torchOn ? '🔆 手电(开)' : '🔅 手电';
+};
+
+/** 与 scan.js 完全一致的取帧画法 */
+function drawFrame(mode) {
+  const vw = video.videoWidth, vh = video.videoHeight;
+  if (!vw || !vh) return false;
+  if (mode === 'band') {
+    const sh = Math.round(vh * 0.65), sy = Math.round((vh - sh) / 2);
+    const s = Math.min(1, 1280 / vw);
+    cv.width = Math.max(1, Math.round(vw * s)); cv.height = Math.max(1, Math.round(sh * s));
+    ctx.drawImage(video, 0, sy, vw, sh, 0, 0, cv.width, cv.height);
+  } else if (mode === 'rot90') {
+    const s = Math.min(1, 720 / Math.max(vw, vh));
+    cv.width = Math.max(1, Math.round(vh * s)); cv.height = Math.max(1, Math.round(vw * s));
+    ctx.save();
+    ctx.translate(cv.width / 2, cv.height / 2);
+    ctx.rotate(Math.PI / 2);
+    ctx.drawImage(video, -vw * s / 2, -vh * s / 2, vw * s, vh * s);
+    ctx.restore();
+  } else {
+    const s = Math.min(1, 1280 / vw);
+    cv.width = Math.max(1, Math.round(vw * s)); cv.height = Math.max(1, Math.round(vh * s));
+    ctx.drawImage(video, 0, 0, vw, vh, 0, 0, cv.width, cv.height);
+  }
+  return true;
+}
+
+async function zbarScan() {
+  if (!window.zbarWasm) return { code: null, ms: 0, note: 'zbar 未加载' };
+  const t0 = performance.now();
+  try {
+    const img = ctx.getImageData(0, 0, cv.width, cv.height);
+    let sym = window.zbarWasm.scanImageData(img);
+    if (sym && typeof sym.then === 'function') sym = await sym;
+    const ms = Math.round(performance.now() - t0);
+    return { code: (sym && sym.length) ? sym[0].decode() : null, ms };
+  } catch (e) { return { code: null, ms: Math.round(performance.now() - t0), note: 'err:' + e.message }; }
+}
+
+function zxingScan() {
+  return new Promise((resolve) => {
+    if (!(window.ZXing && window.ZXing.BrowserMultiFormatReader)) return resolve({ code: null, ms: 0, note: 'zxing 未加载' });
+    const t0 = performance.now();
+    const ZX = window.ZXing;
+    const FMT = {
+      code_128: ZX.BarcodeFormat.CODE_128, code_39: ZX.BarcodeFormat.CODE_39, code_93: ZX.BarcodeFormat.CODE_93,
+      codabar: ZX.BarcodeFormat.CODABAR, ean_13: ZX.BarcodeFormat.EAN_13, ean_8: ZX.BarcodeFormat.EAN_8,
+      itf: ZX.BarcodeFormat.ITF, upc_a: ZX.BarcodeFormat.UPC_A, upc_e: ZX.BarcodeFormat.UPC_E
+    };
+    const hints = new Map();
+    hints.set(ZX.DecodeHintType.TRY_HARDER, true);
+    hints.set(ZX.DecodeHintType.POSSIBLE_FORMATS, ONE_D.map(f => FMT[f]).filter(Boolean));
+    const reader = new ZX.BrowserMultiFormatReader(hints);
+    const img = new Image();
+    img.onload = () => {
+      reader.decodeFromImageElement(img)
+        .then(r => { try { reader.reset(); } catch (e) {} resolve({ code: r ? r.getText() : null, ms: Math.round(performance.now() - t0) }); })
+        .catch(() => { try { reader.reset(); } catch (e) {} resolve({ code: null, ms: Math.round(performance.now() - t0), note: 'miss' }); });
+    };
+    img.onerror = () => resolve({ code: null, ms: 0, note: 'img err' });
+    img.src = cv.toDataURL('image/jpeg', 0.85);
+  });
+}
+
+async function loop() {
+  if (!running) return;
+  const step = () => {
+    if (!running) return;
+    if (video.requestVideoFrameCallback) vfc = video.requestVideoFrameCallback(() => tick());
+    else setTimeout(tick, 120);
+  };
+
+  const tick = async () => {
+    if (!running) return;
+    const now = performance.now();
+    if (now - lastTick < 120) { step(); return; }
+    lastTick = now;
+    if (video.readyState < 2 || !drawFrame(document.getElementById('mode').value)) { step(); return; }
+
+    const want = document.getElementById('eng').value;
+    const results = [];
+    let code = null;
+
+    if (want === 'all' || want === 'detector') {
+      const det = await getDetector();
+      if (det) {
+        const t0 = performance.now();
+        try {
+          const codes = await det.detect(video);
+          const c = codes && codes.length ? codes[0].rawValue : null;
+          results.push('detector ' + Math.round(performance.now() - t0) + 'ms → ' + (c || '×'));
+          if (c && !code) code = c;
+        } catch (e) { results.push('detector 抛错：' + e.message); }
+      } else results.push('detector 不可用');
+    }
+    if ((want === 'all' && !code) || want === 'zbar') {
+      const r = await zbarScan();
+      results.push('zbar ' + r.ms + 'ms → ' + (r.code || r.note || '×'));
+      if (r.code && !code) code = r.code;
+    }
+    if ((want === 'all' && !code) || want === 'zxing') {
+      const r = await zxingScan();
+      results.push('zxing ' + r.ms + 'ms → ' + (r.code || r.note || '×'));
+      if (r.code && !code) code = r.code;
+    }
+
+    frames++;
+    if (code) hits++;
+    statsEl.innerHTML = '帧号 <b>' + frames + '</b> ｜ 识别成功 <b>' + hits + '</b> 次 ｜ ' +
+      '视频 ' + video.videoWidth + '×' + video.videoHeight + ' ｜ 送检图 ' + cv.width + '×' + cv.height +
+      (code ? ' ｜ 结果：<b class="ok">' + code + '</b>' : '');
+    if (code) log('✔ 识别到：' + code);
+    else if (frames % 5 === 0) log(results.join(' ｜ '));
+
+    step();
+  };
+  step();
+}
+
+/* ============ ④ 图片验证 ============ */
+document.getElementById('file').onchange = async function () {
+  const f = this.files && this.files[0];
+  if (!f) return;
+  const out = document.getElementById('fileOut');
+  out.textContent = '识别中…';
+  const t0 = performance.now();
+  let code = null, engine = '';
+
+  // detector
+  const det = await getDetector();
+  if (det) {
+    try {
+      const bmp = await createImageBitmap(f);
+      const codes = await det.detect(bmp);
+      if (codes && codes.length) { code = codes[0].rawValue; engine = 'BarcodeDetector'; }
+    } catch (e) {}
+  }
+  // zbar
+  if (!code && window.zbarWasm) {
+    try {
+      const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(f); });
+      const c2 = document.createElement('canvas');
+      c2.width = Math.min(1600, img.naturalWidth);
+      c2.height = Math.round(img.naturalHeight * c2.width / img.naturalWidth);
+      const g = c2.getContext('2d', { willReadFrequently: true });
+      g.drawImage(img, 0, 0, c2.width, c2.height);
+      let sym = window.zbarWasm.scanImageData(g.getImageData(0, 0, c2.width, c2.height));
+      if (sym && typeof sym.then === 'function') sym = await sym;
+      if (sym && sym.length) { code = sym[0].decode(); engine = 'zbar'; }
+    } catch (e) { log('图片 zbar 失败：' + e.message); }
+  }
+  const ms = Math.round(performance.now() - t0);
+  out.innerHTML = code
+    ? '✔ <b class="ok">' + code + '</b>（' + engine + '，' + ms + 'ms）→ 解码器没问题，问题在取景'
+    : '✘ <b class="bad">没识别到</b>（' + ms + 'ms）→ 换一张更清晰/更近的照片再试';
+  log('图片识别：' + (code ? '成功 ' + code + ' (' + engine + ')' : '失败') + ' ' + ms + 'ms');
+};
+</script>
+</body>
+</html>

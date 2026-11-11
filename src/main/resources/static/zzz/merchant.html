@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>商城</title>
+<style>
+  :root {
+    --accent: #6d5df6;
+    --grad: linear-gradient(135deg, #6d5df6 0%, #4f8df7 100%);
+    --ink: #20233a;
+    --ink2: #6b7186;
+    --line: #e8eaf6;
+    --ok: #22a06b;
+    --err: #e05260;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: "Microsoft YaHei", "PingFang SC", -apple-system, sans-serif;
+    background: linear-gradient(160deg, #f8f8ff 0%, #eef0fe 45%, #eaf2ff 100%);
+    min-height: 100vh; color: var(--ink); padding: 14px;
+  }
+  .wrap { max-width: 640px; margin: 0 auto; }
+
+  .status { font-size: 12px; color: var(--ink2); text-align: right; margin-bottom: 6px; min-height: 18px; }
+  .status.saved { color: var(--ok); }
+  .status.err { color: var(--err); }
+
+  .card { background: #fff; border-radius: 16px; box-shadow: 0 10px 30px rgba(78,84,200,.10); border: 1px solid var(--line); padding: 14px; margin-bottom: 14px; }
+  .mini-card { padding: 10px; }
+  textarea { width: 100%; min-height: 16vh; border: 1px solid var(--line); border-radius: 12px; padding: 12px; font-size: 14px; line-height: 1.6; color: var(--ink); resize: vertical; outline: none; background: #fbfbfe; font-family: inherit; }
+  textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(91,92,240,.12); background: #fff; }
+  .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+  button { padding: 12px 0; border: 0; border-radius: 12px; font-size: 15px; font-weight: 700; cursor: pointer; color: #fff; }
+  button:active { transform: scale(.97); }
+  .copy { background: var(--grad); box-shadow: 0 8px 20px rgba(91,92,240,.28); }
+  .clear { background: #fff; color: var(--ink2); border: 1px solid var(--line); box-shadow: none; }
+
+  .brand-group { background:#fff; border:1px solid var(--line); border-radius:16px; padding:14px; margin-bottom:14px; box-shadow:0 6px 18px rgba(78,84,200,.06); }
+  .brand-title { font-size:13px; font-weight:900; color:var(--ink2); padding-bottom:8px; margin-bottom:10px; border-bottom:1px solid var(--line); }
+  .brand-shops { display:flex; flex-direction:column; gap:8px; }
+  .shop-item { display:block; width:100%; text-align:left; padding:14px 16px; background:#fff; border:1px solid var(--line); border-radius:13px; font-size:16px; font-weight:700; color:var(--ink); cursor:pointer; box-shadow:0 4px 14px rgba(78,84,200,.08); font-family:inherit; }
+  .shop-item:active { background:#f4f5fb; }
+  .mall-index { position:fixed; right:4px; top:50%; transform:translateY(-50%); display:flex; flex-direction:column; gap:2px; z-index:60; }
+  .mall-index-item { width:22px; height:22px; line-height:22px; text-align:center; font-size:12px; font-weight:700; color:var(--ink2); cursor:pointer; border-radius:5px; }
+  .mall-index-item:active { background:#e9ebf8; }
+
+  .brand-jump { display:none; background:#fff; border:1px solid var(--line); border-radius:16px; padding:12px; margin-bottom:14px; box-shadow:0 6px 18px rgba(78,84,200,.06); }
+  .brand-jump.show { display:block; }
+  .brand-chips { display:flex; flex-wrap:wrap; gap:8px; max-height:168px; overflow-y:auto; }
+  .brand-chip { padding:8px 12px; border:1px solid var(--line); border-radius:10px; background:#fbfbfe; color:var(--ink); font-size:13px; font-weight:700; cursor:pointer; font-family:inherit; }
+  .brand-chip:active { background:#eef0fe; }
+
+  .hint { font-size: 12px; color: #9aa0b4; line-height: 1.7; padding: 8px 0; text-align:center; }
+  .toast { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); background: #30334d; color: #fff; padding: 12px 22px; border-radius: 12px; font-size: 14px; z-index: 999; opacity: 0; pointer-events: none; transition: opacity .2s; max-width: 88vw; text-align: center; }
+  .toast.show { opacity: 1; }
+  .toast.ok { background: var(--ok); }
+  .toast.err { background: var(--err); }
+  .mall-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+  .mall-tab {
+    padding: 10px 0; border: 1px solid var(--line); border-radius: 10px;
+    background: #fff; color: var(--ink2); font-size: 14px; font-weight: 700; cursor: pointer;
+  }
+  .mall-tab.active { background: var(--grad); color: #fff; border-color: transparent; box-shadow: 0 6px 16px rgba(91,92,240,.22); }
+  .back-top {
+    position: fixed; right: 16px; bottom: 24px; width: 46px; height: 46px;
+    border-radius: 50%; border: 0; background: var(--grad); color: #fff;
+    font-size: 20px; font-weight: 900; cursor: pointer;
+    box-shadow: 0 8px 20px rgba(91,92,240,.35);
+    display: none; align-items: center; justify-content: center; z-index: 70;
+    transition: transform .12s;
+  }
+  .back-top.show { display: flex; }
+  .back-top:active { transform: scale(.92); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="zzz-nav"></div>
+  <script src="/zzz/nav.js"></script>
+
+  <div class="mall-tabs">
+    <button class="mall-tab active" data-mall="dxt">商城DXT</button>
+    <button class="mall-tab" data-mall="fsg">商城FSG</button>
+    <button class="mall-tab" data-mall="zds">商城ZDS</button>
+    <button class="mall-tab" data-mall="bps">商城BPS</button>
+  </div>
+
+  <div class="status" id="status"></div>
+
+  <div class="card mini-card">
+    <textarea id="box" placeholder="文字中转站（小）"></textarea>
+    <div class="btns">
+      <button class="copy" id="copyBtn">📄 复制</button>
+      <button class="clear" id="clearBtn">🗑️ 清空</button>
+    </div>
+  </div>
+
+  <div class="brand-jump" id="brandJump">
+    <div class="brand-chips" id="brandChips"></div>
+  </div>
+
+  <div id="mallList"></div>
+  <div class="mall-index" id="mallIndex"></div>
+</div>
+<div class="toast" id="toast"></div>
+<button class="back-top" id="backTop" aria-label="返回顶部">↑</button>
+
+<script>
+const box = document.getElementById('box');
+const statusEl = document.getElementById('status');
+const mallList = document.getElementById('mallList');
+const mallIndex = document.getElementById('mallIndex');
+const collator = new Intl.Collator('zh');
+
+const segs = location.pathname.split('/').filter(Boolean);
+const ROOM = (segs.length >= 2 && segs[1] === 'zzz') ? decodeURIComponent(segs[0]) : null;
+const API = ROOM ? '/' + encodeURIComponent(ROOM) + '/api/zzz' : '/api/zzz';
+
+function toast(msg, cls) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (cls ? ' ' + cls : '');
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.className = 'toast', 2200);
+}
+
+/* ---------- 迷你文字中转站（1/3 大小） ---------- */
+let lastSaved = '';
+let saveTimer = null;
+
+async function loadText() {
+  try {
+    const r = await fetch(API + '/text');
+    if (r.status === 404) return;
+    const d = await r.json();
+    box.value = d.text || '';
+    lastSaved = d.text || '';
+  } catch (e) {}
+}
+
+function save() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    const text = box.value;
+    if (text === lastSaved) return;
+    try {
+      const r = await fetch(API + '/text', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text })
+      });
+      if (!r.ok) throw new Error('save fail');
+      lastSaved = text;
+      statusEl.textContent = '已自动保存';
+      statusEl.className = 'status saved';
+    } catch (e) {
+      statusEl.textContent = '保存失败';
+      statusEl.className = 'status err';
+    }
+  }, 400);
+}
+
+async function doCopy() {
+  const text = box.value;
+  if (!text.trim()) { toast('内容为空', 'err'); return; }
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      throw new Error('fallback');
+    }
+  } catch (e) {
+    box.focus();
+    box.select();
+    const ok = document.execCommand && document.execCommand('copy');
+    if (!ok) { toast('复制失败，请长按手动复制', 'err'); return; }
+  }
+  toast('已复制到剪贴板 ✓', 'ok');
+}
+
+async function doClear() {
+  box.value = '';
+  box.focus();
+  await fetch(API + '/text', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: '' })
+  }).catch(() => {});
+  lastSaved = '';
+  toast('已清空');
+}
+
+box.addEventListener('input', () => { statusEl.textContent = '输入中…'; statusEl.className = 'status'; save(); });
+document.getElementById('copyBtn').addEventListener('click', doCopy);
+document.getElementById('clearBtn').addEventListener('click', doClear);
+
+/* ---------- 商城（按品牌分组 + A-Z 索引） ---------- */
+let allShops = [];
+let currentMall = 'dxt';
+let brandSummaryOn = false;
+
+async function loadMall() {
+  mallList.innerHTML = '';
+  mallIndex.innerHTML = '';
+  if (!ROOM) {
+    mallList.innerHTML = '<div class="hint">无权限查看</div>';
+    renderBrandChips([]);
+    return;
+  }
+  try {
+    const r = await fetch(API + '/shops');
+    const d = await r.json();
+    if (!d.enabled) {
+      mallList.innerHTML = '<div class="hint">无权限查看店铺</div>';
+      renderBrandChips([]);
+      return;
+    }
+    allShops = d.shops || [];
+    brandSummaryOn = !!d.brandSummary;
+    applyMallSwitches(d.malls);
+    renderMall();
+  } catch (e) {
+    mallList.innerHTML = '<div class="hint">加载失败</div>';
+  }
+}
+
+/**
+ * 按房间开关（hgpadmin 里逐个商城的勾选）隐藏商城 tab。
+ * 后端返回 malls={dxt:true,fsg:false,...}；没传则全部显示（兼容旧接口）。
+ * 当前选中的商城被隐藏时，自动切到第一个可见的。
+ */
+function applyMallSwitches(malls) {
+  const flags = malls || {};
+  const tabs = Array.from(document.querySelectorAll('.mall-tab'));
+  let visible = 0;
+  tabs.forEach(t => {
+    const market = t.dataset.mall;
+    const on = flags[market] !== false;
+    t.style.display = on ? '' : 'none';
+    if (on) visible++;
+  });
+  const bar = document.querySelector('.mall-tabs');
+  if (bar) {
+    bar.style.gridTemplateColumns = visible > 0 ? 'repeat(' + visible + ', 1fr)' : '1fr';
+    bar.style.display = visible > 0 ? '' : 'none';
+  }
+  if (flags[currentMall] === false) {
+    const firstOn = tabs.find(t => t.style.display !== 'none');
+    if (firstOn) {
+      tabs.forEach(b => b.classList.remove('active'));
+      firstOn.classList.add('active');
+      currentMall = firstOn.dataset.mall;
+    }
+  }
+}
+
+function renderMall() {
+  const shops = allShops.filter(s => (s.market || 'dxt') === currentMall);
+  mallList.innerHTML = '';
+  mallIndex.innerHTML = '';
+  if (!shops.length) {
+    mallList.innerHTML = '<div class="hint">暂无店铺</div>';
+    renderBrandChips([]);
+    return;
+  }
+
+  const groups = new Map();
+  shops.forEach(s => {
+    const logo = s.logo || '未分类';
+    if (!groups.has(logo)) groups.set(logo, { initial: s.initial || '#', list: [] });
+    groups.get(logo).list.push(s);
+  });
+
+  const brandNames = Array.from(groups.keys()).sort((a, b) => {
+    const ia = groups.get(a).initial;
+    const ib = groups.get(b).initial;
+    if (ia !== ib) return ia === '#' ? 1 : ib === '#' ? -1 : (ia < ib ? -1 : 1);
+    return collator.compare(a, b);
+  });
+
+  const usedInitials = new Set();
+  brandNames.forEach((logo, idx) => {
+    const info = groups.get(logo);
+    const initial = info.initial;
+    const list = info.list.slice().sort((a, b) => collator.compare(a.shopName || '', b.shopName || ''));
+
+    const g = document.createElement('div');
+    g.className = 'brand-group';
+    g.dataset.idx = idx;
+    if (!usedInitials.has(initial)) {
+      usedInitials.add(initial);
+      g.id = 'brand-' + initial;
+    }
+
+    const t = document.createElement('div');
+    t.className = 'brand-title';
+    t.textContent = logo;
+    g.appendChild(t);
+
+    const wrap = document.createElement('div');
+    wrap.className = 'brand-shops';
+    list.forEach(s => {
+      const b = document.createElement('button');
+      b.className = 'shop-item';
+      b.textContent = s.shopName || '';
+      b.addEventListener('click', () => copyShop(s.shopName, s.shareLink));
+      wrap.appendChild(b);
+    });
+    g.appendChild(wrap);
+    mallList.appendChild(g);
+  });
+
+  renderMallIndex(usedInitials);
+  renderBrandChips(brandNames);
+}
+
+/** 汇总品牌名快跳：全部品牌按钮，点一下立即定位到对应分组 */
+function renderBrandChips(brandNames) {
+  const boxEl = document.getElementById('brandJump');
+  const chips = document.getElementById('brandChips');
+  chips.innerHTML = '';
+  if (!brandSummaryOn || !brandNames.length) {
+    boxEl.classList.remove('show');
+    return;
+  }
+  boxEl.classList.add('show');
+  brandNames.forEach((logo, idx) => {
+    const b = document.createElement('button');
+    b.className = 'brand-chip';
+    b.textContent = logo;
+    b.addEventListener('click', () => {
+      const el = mallList.querySelector('.brand-group[data-idx="' + idx + '"]');
+      if (el) jumpTo(el);
+    });
+    chips.appendChild(b);
+  });
+}
+
+/** 立即定位（不用平滑滚动，点击即到） */
+function jumpTo(el) {
+  const top = el.getBoundingClientRect().top + window.scrollY - 8;
+  window.scrollTo({ top: Math.max(0, top), behavior: 'auto' });
+}
+
+function renderMallIndex(initials) {
+  mallIndex.innerHTML = '';
+  const letters = Array.from(initials).sort((a, b) => a === '#' ? -1 : b === '#' ? 1 : (a < b ? -1 : 1));
+  letters.forEach(L => {
+    const a = document.createElement('span');
+    a.className = 'mall-index-item';
+    a.textContent = L;
+    a.addEventListener('click', () => {
+      const el = document.getElementById('brand-' + L);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    mallIndex.appendChild(a);
+  });
+}
+
+async function copyShop(name, link) {
+  const text = (name || '') + '\n' + (link || '');
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      throw new Error('fallback');
+    }
+  } catch (e) {
+    // 低端机 / HTTP 局域网（非安全上下文）没有 Clipboard API，用隐藏 textarea + execCommand 兜底
+    if (!fallbackCopy(text)) {
+      toast('复制失败，请长按手动复制', 'err');
+      return;
+    }
+  }
+  // 同时写入本页文字中转站（先清空再填入，省得手动粘贴）
+  await syncToMiniBox(text);
+  toast('已复制店铺名和链接 ✓', 'ok');
+}
+
+async function syncToMiniBox(text) {
+  // 模拟「清空」按钮：清空并保存空
+  box.value = '';
+  try {
+    await fetch(API + '/text', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: '' })
+    });
+    lastSaved = '';
+  } catch (e) {}
+  // 粘贴内容并保存
+  box.value = text;
+  try {
+    await fetch(API + '/text', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text })
+    });
+    lastSaved = text;
+    statusEl.textContent = '已同步到文字中转站';
+    statusEl.className = 'status saved';
+  } catch (e) {
+    statusEl.textContent = '同步失败';
+    statusEl.className = 'status err';
+  }
+}
+
+function fallbackCopy(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed';
+  ta.style.left = '-9999px';
+  document.body.appendChild(ta);
+  ta.select();
+  ta.setSelectionRange(0, text.length);
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+  document.body.removeChild(ta);
+  return ok;
+}
+
+document.querySelectorAll('.mall-tab').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.mall-tab').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentMall = btn.dataset.mall;
+    renderMall();
+  });
+});
+
+loadText();
+loadMall();
+
+/* ---------- 返回顶部 ---------- */
+const backTop = document.getElementById('backTop');
+window.addEventListener('scroll', () => {
+  if (window.scrollY > 300) {
+    backTop.classList.add('show');
+  } else {
+    backTop.classList.remove('show');
+  }
+});
+backTop.addEventListener('click', () => {
+  window.scrollTo({ top: 0, behavior: 'auto' });
+});
+</script>
+</body>
+</html>

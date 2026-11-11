@@ -1,0 +1,1057 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>账号管理 - 乐诚管理系统</title>
+<link rel="stylesheet" href="/lcms/style.css">
+<style>
+  /* ===== 新增订单（补单）弹窗 ===== */
+  .ap-sec{border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;background:#fdfdff;}
+  .ap-sec h4{font-size:13px;font-weight:900;margin-bottom:10px;display:flex;align-items:center;gap:8px;}
+  .ap-sec h4 .cnt{font-size:12px;font-weight:700;color:var(--ink2);background:#eef0f5;padding:2px 8px;border-radius:20px;}
+  .ap-kv{display:flex;padding:8px 2px;border-bottom:1px dashed var(--line);font-size:13.5px;gap:12px;}
+  .ap-kv:last-child{border-bottom:0;}
+  .ap-kv .k{color:var(--ink2);width:88px;flex-shrink:0;}
+  .ap-kv .v{flex:1;word-break:break-all;}
+  .ap-kv .v.cp{color:var(--accent);cursor:pointer;border-bottom:1px dashed rgba(109,93,246,.45);width:max-content;}
+  .ap-sum{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;}
+  .ap-chip{font-size:12px;padding:4px 11px;border-radius:20px;background:#eef0f5;color:var(--ink2);font-weight:700;}
+  .ap-chip b{margin-left:3px;color:var(--ink);}
+  .ap-chip.ok{background:#e6f7ef;color:var(--ok);} .ap-chip.ok b{color:var(--ok);}
+  .ap-chip.warn{background:#fff4e0;color:var(--warn);} .ap-chip.warn b{color:var(--warn);}
+  .ap-chip.acc{background:#eeefff;color:var(--accent);} .ap-chip.acc b{color:var(--accent);}
+  .ap-chip.err{background:#fdecec;color:var(--err);} .ap-chip.err b{color:var(--err);}
+  .ap-list{max-height:232px;overflow:auto;border:1px solid var(--line);border-radius:12px;}
+  .ap-list table{width:100%;border-collapse:collapse;font-size:12.5px;}
+  .ap-list th,.ap-list td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap;}
+  .ap-list th{background:#f7f8fc;font-weight:800;color:var(--ink2);position:sticky;top:0;}
+  .ap-more{display:block;text-align:center;font-size:12.5px;color:var(--accent);cursor:pointer;padding:8px 0;font-weight:700;}
+  .ap-row{display:flex;gap:8px;align-items:center;margin:8px 0;}
+  .ap-row input.no{flex:1;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font-size:14px;outline:none;background:#fbfbfe;}
+  .ap-row input.no:focus{border-color:var(--accent);}
+  .ap-row select.st{width:104px;flex-shrink:0;padding:9px 6px;font-size:12.5px;border-radius:9px;}
+  .ap-mini{width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink2);font-size:18px;cursor:pointer;flex-shrink:0;font-weight:700;}
+  .ap-mini:disabled{color:#ccd0de;cursor:not-allowed;}
+  .ap-mini.plus{background:var(--grad);color:#fff;border:0;}
+  .ap-mini.plus:disabled{background:#dfe2ee;}
+  .ap-prod{width:100%;margin:-3px 0 8px;padding:9px 12px;font-size:13px;border-radius:9px;border:1px solid #f2cdd1;background:#fffafb;}
+  .ap-prod:focus{border-color:var(--err);}
+  .ap-ro{font-size:11.5px;color:var(--ink2);margin:-3px 0 8px 4px;}
+  .ap-hit{display:flex;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid var(--line);font-size:13px;}
+  .ap-hit:last-child{border-bottom:0;}
+  .ap-hit .m{flex:1;min-width:0;}
+  .ap-hit .no{font-weight:800;}
+  .ap-hit .s{font-size:11.5px;color:var(--ink2);margin-top:2px;}
+  .ap-saved{display:flex;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px dashed var(--line);font-size:13.5px;}
+  .ap-saved .no{font-weight:700;flex:1;word-break:break-all;}
+  .ap-hint{font-size:12px;color:#9aa0b4;line-height:1.8;margin-top:8px;}
+  .ap-ro-input{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:11px;font-size:14px;background:#f2f3f8;color:#8d93a8;cursor:not-allowed;}
+  .ap-head{display:flex;align-items:flex-start;gap:10px;}
+  .ap-head h3{flex:1;}
+  .ap-x{width:32px;height:32px;border:0;border-radius:9px;background:#f2f3f8;color:#8d93a8;font-size:20px;line-height:1;cursor:pointer;flex-shrink:0;font-weight:700;}
+  .ap-x:hover{background:#e6e8f2;color:var(--ink);}
+  /* 显示字段弹窗里的复选框（全局 input{width:100%} 会把它撑满，必须显式还原） */
+  .chk-field{display:flex;align-items:center;gap:9px;padding:6px 2px;font-size:13.5px;font-weight:400;margin:0;cursor:pointer;}
+  .chk-field input[type=checkbox]{width:15px;height:15px;min-width:15px;flex:0 0 auto;margin:0;padding:0;}
+  .chk-field span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+</style>
+</head>
+<body>
+<div id="nav"></div>
+<div class="wrap" style="padding-top:16px">
+  <div class="btn-row" style="margin-top:0;margin-bottom:14px">
+    <button class="btn" onclick="openAdd()">＋ 新增账号</button>
+    <button class="btn ghost" onclick="document.getElementById('importFile').click()">📥 导入 Excel</button>
+    <button class="btn ghost" onclick="exportExcel()">📤 导出</button>
+    <button class="btn ghost" onclick="openColModal()">⚙ 显示字段</button>
+    <a class="btn ghost" href="/lcms/账号导入模板.xlsx" download style="text-align:center;text-decoration:none;box-sizing:border-box">📄 下载模板</a>
+    <button class="btn ghost" onclick="apOpen()">＋ 新增订单</button>
+    <div style="display:flex;align-items:center;gap:8px;margin-left:auto;">
+      <input id="accountSearchInput" type="text" placeholder="搜索 账号编号/抖音号/手机号/邮箱/使用人/密码/登陆方式/来源/不可用原因" style="width:380px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;outline:none;background:#fff;" oninput="applyFilters()">
+      <button class="btn ghost" onclick="doAccountSearch()">搜索</button>
+      <button class="btn ghost" onclick="clearAllFilters()">清空筛选</button>
+    </div>
+    <input type="file" id="importFile" accept=".xlsx,.xls" class="hidden">
+  </div>
+  <div id="topInfo" style="display:none;margin:0 0 12px;padding:10px 14px;background:#e8f5ee;border:1px solid #c8e6d3;border-radius:10px;font-size:13px;color:#1d6b3c;"></div>
+  <div id="filterInfo" style="display:none;margin:0 0 10px;padding:8px 12px;background:#fff8e6;border:1px solid #ffe2a8;border-radius:10px;font-size:12.5px;color:#8a6100;line-height:1.8"></div>
+  <div class="table-wrap">
+    <table class="acct-table">
+      <thead>
+        <tr id="colRow"></tr>
+        <tr id="filterRow"></tr>
+      </thead>
+      <tbody id="acctBody"></tbody>
+    </table>
+  </div>
+  <div class="pager" id="pager"></div>
+</div>
+
+<!-- 编辑弹窗 -->
+<div class="modal" id="editModal">
+  <div class="modal-card">
+    <h3 id="modalTitle">新增账号</h3>
+    <div class="sub2">抖音账号信息管理</div>
+    <div class="form-grid">
+      <div><label>抖音号</label><input id="f_douyinNo" placeholder="抖音号"></div>
+      <div><label>手机号</label><input id="f_phone" placeholder="手机号"></div>
+      <div><label class="req">账号来源</label><input id="f_accountSource" placeholder="账号来源（必填）"></div>
+      <div><label>邮箱号 <span style="color:#e05260">(需含 @)</span></label><input id="f_email" placeholder="xxx@xx.com"></div>
+      <div><label>密码</label><input id="f_password" placeholder="密码"></div>      <div class="full"><label>账号登陆方式</label><input id="f_loginMethod" placeholder="如：在(抖音商城)通过手机号验证码登陆"></div>      <div><label>使用人</label><input id="f_user" placeholder="使用人"></div>
+      <div><label>青少年模式密码</label><input id="f_teenPassword" placeholder="青少年模式密码"></div>
+      <div class="full"><label>验证码链接 <span style="color:#888">(http 地址)</span></label><input id="f_verifyLink" placeholder="https://..."></div>
+      <div><label>账号是否可用</label>
+        <select id="f_available"><option value="">请选择</option><option value="是">是</option><option value="否">否</option></select>
+      </div>
+      <div><label class="req" id="reasonLabel">不可用原因</label><input id="f_unavailableReason" placeholder="不可用原因"></div>
+      <div class="full"><label>不可用截图 <span style="color:#888">(可选)</span></label>
+        <input type="file" id="f_image" accept="image/*">
+        <img class="img-preview hidden" id="f_imagePreview">
+        <div style="margin-top:6px"><button type="button" class="btn ghost sm" onclick="clearImage()">清除截图</button></div>
+      </div>
+    </div>
+    <div class="btn-row">
+      <button class="btn ghost" onclick="closeModal('editModal')">取消</button>
+      <button class="btn" onclick="save()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 新增订单（补单）弹窗 -->
+<div class="modal no-backdrop-close" id="apModal">
+  <div class="modal-card" style="max-width:780px;">
+    <div class="ap-head">
+      <h3>新增订单（补单）</h3>
+      <button class="ap-x" onclick="apClose()" title="关闭">×</button>
+    </div>
+    <div class="sub2">历史订单只读展示、不参与提交；本操作只追加新增订单，不改动任何旧数据。</div>
+
+    <div class="ap-sec">
+      <h4>① 选择账号</h4>
+      <div style="display:flex;gap:8px;">
+        <input id="apKey" placeholder="抖音号 / 手机号 / 邮箱号 / 账号编号" style="flex:1;"
+               onkeydown="if(event.keyCode===13){event.preventDefault();apSearch();}">
+        <button class="btn sm" style="flex-shrink:0;" onclick="apSearch()">搜索</button>
+      </div>
+      <div id="apHits" style="margin-top:10px;"></div>
+      <div id="apAcct" style="margin-top:10px;"></div>
+    </div>
+
+    <div class="ap-sec" id="apExistSec" style="display:none;">
+      <h4>② 现有订单 <span class="cnt" id="apExistCnt">0 单</span>
+        <select id="apStFilter" style="width:130px;margin-left:auto;padding:6px 8px;font-size:12.5px;" onchange="apRenderExist()">
+          <option value="">全部状态</option>
+        </select>
+      </h4>
+      <div class="ap-sum" id="apSum"></div>
+      <div id="apExistList"></div>
+    </div>
+
+    <div class="ap-sec" id="apEditSec" style="display:none;">
+      <h4>③ 补单</h4>
+      <label>是否可用 <span style="color:#888;font-weight:400;">（账号字段，本次不写库）</span></label>
+      <input class="ap-ro-input" id="apAvail" readonly>
+      <label>下单员名字</label>
+      <select id="apFollower"></select>
+      <label>付款人</label>
+      <select id="apPayer"><option value="default">默认</option><option value="self">下单员</option></select>
+      <label>订单号</label>
+      <div id="apRows"></div>
+      <div class="ap-hint">订单号需 10~21 位纯数字；点「＋」会先向上游预查（已跟单 / 跟单失败）。<br>点「＋」只查当前这一行，前面已预查的结果会保留。</div>
+      <div class="btn-row">
+        <button class="btn ghost" onclick="apClose()">取消</button>
+        <button class="btn" onclick="apAskSave()">保存</button>
+      </div>
+    </div>
+
+    <div id="apSavedSec" style="display:none;"></div>
+  </div>
+</div>
+
+<!-- 补单二次确认 -->
+<div class="modal no-backdrop-close" id="apConfirmModal">
+  <div class="modal-card" style="max-width:430px;">
+    <div class="ap-head">
+      <h3>是否提交？</h3>
+      <button class="ap-x" onclick="closeModal('apConfirmModal')" title="关闭">×</button>
+    </div>
+    <div class="sub2">只追加本次新增订单，历史订单原样保留</div>
+    <div id="apConfirmBody" style="font-size:13.5px;line-height:2;"></div>
+    <div class="btn-row">
+      <button class="btn ghost" onclick="closeModal('apConfirmModal')">否</button>
+      <button class="btn" onclick="apDoSave()">是</button>
+    </div>
+  </div>
+</div>
+
+<!-- 导入结果弹窗 -->
+<div class="modal" id="importModal">
+  <div class="modal-card">
+    <h3 id="importTitle">导入结果</h3>
+    <div class="sub2" id="importSub"></div>
+    <div id="importErrors" style="font-size:13px;line-height:1.7"></div>
+    <div class="btn-row">
+      <button class="btn" onclick="closeModal('importModal')">知道了</button>
+    </div>
+  </div>
+</div>
+
+<!-- 截图预览弹窗：弹窗里是压缩预览（≤100KB），左下角「查看原图」才开新页面 -->
+<div class="modal" id="imgPreviewModal">
+  <div class="modal-card" style="max-width:900px;padding:14px">
+    <h3>截图预览</h3>
+    <div class="sub2">预览图已压缩（≤100KB），看原图请点左下角</div>
+    <img id="imgPreviewBig" alt="截图预览"
+         style="display:block;max-width:100%;max-height:68vh;margin:0 auto;border-radius:10px;border:1px solid var(--line);background:#f5f6fa">
+    <div class="btn-row" style="justify-content:flex-start">
+      <button class="btn ghost" style="flex:0 0 auto" onclick="openOriginImage()">查看原图</button>
+      <button class="btn" style="flex:0 0 auto;margin-left:auto" onclick="closeModal('imgPreviewModal')">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- 选择显示字段（弹窗由 /lcms/cols.js 动态生成） -->
+
+<!-- 全文弹窗由 common.js 的 lcmsShowFullText() 动态创建 -->
+<script src="/lcms/common.js"></script>
+<script src="/lcms/cols.js"></script>
+<script>
+renderNav('account');
+
+let editId = null;
+let imageName = '';
+
+const accountSearchInput = document.getElementById('accountSearchInput');
+if (accountSearchInput) {
+  accountSearchInput.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') doAccountSearch();
+  });
+}
+
+function openAdd() {
+  editId = null;
+  imageName = '';
+  document.getElementById('modalTitle').textContent = '新增账号';
+  clearForm();
+  openModal('editModal');
+}
+
+function clearForm() {
+  ['f_douyinNo','f_phone','f_email','f_password','f_loginMethod','f_user','f_teenPassword','f_verifyLink','f_available','f_unavailableReason','f_accountSource'].forEach(id =>
+    document.getElementById(id).value = '');
+  clearImage();
+}
+
+function clearImage() {
+  imageName = '';
+  document.getElementById('f_image').value = '';
+  document.getElementById('f_imagePreview').classList.add('hidden');
+  document.getElementById('f_imagePreview').src = '';
+}
+
+document.getElementById('f_image').addEventListener('change', async function () {
+  const file = this.files[0];
+  if (!file) return;
+  const fd = new FormData();
+  fd.append('file', file);
+  const r = await apiForm(API_BASE + '/upload', fd);
+  if (r.ok) {
+    imageName = r.data;
+    const pv = document.getElementById('f_imagePreview');
+    // 预览也走缩略接口（宽度 1200、体积 ≤100KB），不直连原图
+    pv.src = '/api/lcms/thumb?w=1200&max=100&src=' + encodeURIComponent(API_BASE + '/file/' + imageName);
+    pv.classList.remove('hidden');
+    toast('截图已上传');
+  } else {
+    toast(r.msg || '上传失败', false);
+  }
+});
+
+let allAccounts = [];
+let filteredRows = [];
+let currentPage = 1;
+const PAGE_SIZE = 50;
+
+const COLS = [
+  { key: 'id', label: 'ID' },
+  { key: 'accountNo', label: '账号编号', text: true },
+  { key: 'douyinNo', label: '抖音号', text: true },
+  { key: 'phone', label: '手机号', text: true },
+  { key: 'email', label: '邮箱号', text: true },
+  { key: 'verifyLink', label: '验证码链接', text: true },
+  { key: 'password', label: '密码', text: true },
+  { key: 'loginMethod', label: '账号登陆方式', text: true, clip: true },
+  { key: 'accountSource', label: '账号来源', text: true, clip: true },
+  { key: 'user', label: '使用人', text: true },
+  { key: 'teenPassword', label: '青少年模式密码', text: true },
+  { key: 'available', label: '是否可用', avail: true },
+  { key: 'unavailableReason', label: '不可用原因', text: true, clip: true },
+  { key: 'unavailableImage', label: '截图', img: true },
+  { key: 'insDate', label: '插入时间', text: true },
+  { key: 'modDate', label: '修改时间', text: true }
+];
+
+/* ==================== 显示字段（服务端配置 lcms_column_config） ==================== */
+// 页面定义 + 数据库全部列（未定义的列用通用文本渲染，保证全字段都能显示）
+let COLS_ALL = COLS;
+
+function applyColConfig() {
+  COLS_ALL = LcmsCols.merged('account', COLS);
+}
+
+/** 当前要显示的列（顺序 = 数据库列顺序） */
+function visCols() {
+  return COLS_ALL.filter(c => c.show);
+}
+
+function openColModal() {
+  LcmsCols.openModal('account', COLS_ALL, () => {
+    applyColConfig();
+    buildTable();
+    renderPage();
+    toast('已保存');
+  });
+}
+
+function buildTable() {
+  const colRow = document.getElementById('colRow');
+  const filterRow = document.getElementById('filterRow');
+  let colHtml = '', filterHtml = '';
+  visCols().forEach(c => {
+    colHtml += '<th>' + esc(c.label) + '</th>';
+    if (c.text) {
+      filterHtml += '<th><input data-k="' + c.key + '" placeholder="' + esc(c.label) + '" title="按「' + esc(c.label) + '」包含匹配"></th>';
+    } else if (c.avail) {
+      filterHtml += '<th><select data-k="' + c.key + '">' +
+        '<option value="">全部</option><option value="1">可用</option><option value="0">不可用</option><option value="_empty_">未填</option></select></th>';
+    } else if (c.img) {
+      filterHtml += '<th><select data-k="' + c.key + '">' +
+        '<option value="">全部</option><option value="有">有截图</option><option value="无">无截图</option></select></th>';
+    } else {
+      // 这一列没有筛选控件（如 ID），也必须占一格，否则整行筛选框会与表头错位一格
+      filterHtml += '<th></th>';
+    }
+  });
+  colHtml += '<th>操作</th>';
+  filterHtml += '<th></th>';
+  colRow.innerHTML = colHtml;
+  filterRow.innerHTML = filterHtml;
+  filterRow.querySelectorAll('input,select').forEach(el => {
+    el.addEventListener('input', applyFilters);
+    el.addEventListener('change', applyFilters);
+  });
+}
+
+function readFilters() {
+  const f = {};
+  COLS_ALL.forEach(c => {
+    const el = document.querySelector('[data-k="' + c.key + '"]');
+    f[c.key] = el ? el.value.trim() : '';
+  });
+  return f;
+}
+
+/** 导出用的筛选（只取页面原有字段，避免给后端传多余 key） */
+function readFiltersForExport() {
+  const f = {};
+  COLS.forEach(c => {
+    const el = document.querySelector('[data-k="' + c.key + '"]');
+    f[c.key] = el ? el.value.trim() : '';
+  });
+  return f;
+}
+
+/** 可用状态归一化：数据库里有 1/0/空，历史数据还有 是/否 */
+function normAvail(v) {
+  const s = String(v == null ? '' : v).trim();
+  if (s === '1' || s === '是' || s === '可用') return '1';
+  if (s === '0' || s === '否' || s === '不可用') return '0';
+  return '';
+}
+
+/** 全局搜索的字段白名单（不包含 id / 是否可用，避免“搜 1 全命中”这种乱匹配） */
+const SEARCH_FIELDS = ['accountNo', 'douyinNo', 'phone', 'email', 'user', 'password',
+  'loginMethod', 'accountSource', 'unavailableReason', 'verifyLink'];
+
+function matchAll(a, f) {
+  // 全局搜索：空格分隔多个关键词（AND），逐个匹配白名单字段
+  const keyword = (document.getElementById('accountSearchInput')?.value || '').trim().toLowerCase();
+  if (keyword) {
+    const hay = SEARCH_FIELDS
+      .map(k => (a[k] == null ? '' : String(a[k])))
+      .join('\n').toLowerCase();
+    if (!keyword.split(/\s+/).every(k => hay.includes(k))) return false;
+  }
+  for (const c of COLS_ALL) {
+    const v = f[c.key];
+    if (!v) continue;
+    if (c.text || c.generic) {
+      const raw = a[c.key] == null ? '' : String(a[c.key]);
+      if (!raw.toLowerCase().includes(v.toLowerCase())) return false;
+    } else if (c.avail) {
+      const av = normAvail(a.available);
+      if (v === '_empty_') { if (av) return false; }
+      else if (av !== v) return false;
+    } else if (c.img) {
+      const has = imgList(a.unavailableImage).length > 0;
+      if (v === '有' && !has) return false;
+      if (v === '无' && has) return false;
+    }
+  }
+  return true;
+}
+
+/** 搜索框：只做前端过滤（不请求后端，避免前后端两套字段导致结果不一致） */
+function doAccountSearch() {
+  currentPage = 1;
+  applyFilters();
+}
+
+function applyFilters() {
+  filteredRows = allAccounts.filter(a => matchAll(a, readFilters()));
+  currentPage = 1;
+  renderPage();
+  renderFilterInfo();
+}
+
+/** 当前生效的筛选条件（列筛选 + 全局搜索），空则隐藏提示条 */
+function activeFilterTexts() {
+  const list = [];
+  const kw = (document.getElementById('accountSearchInput')?.value || '').trim();
+  if (kw) list.push('搜索「' + kw + '」');
+  COLS_ALL.forEach(c => {
+    if (!c.show) return;
+    const el = document.querySelector('[data-k="' + c.key + '"]');
+    if (!el) return;
+    const v = String(el.value || '').trim();
+    if (!v) return;
+    const val = v === '_empty_' ? '未填' : v;
+    list.push((c.label || c.key) + ' = ' + val);
+  });
+  return list;
+}
+
+function renderFilterInfo() {
+  const box = document.getElementById('filterInfo');
+  if (!box) return;
+  const list = activeFilterTexts();
+  if (!list.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  box.style.display = 'block';
+  box.innerHTML = '当前筛选：<b>' + esc(list.join('　＋　')) + '</b>' +
+    '　（共 ' + filteredRows.length + ' 条）' +
+    '　<a href="javascript:clearAllFilters()" style="color:#b26a00;font-weight:700">清空全部筛选</a>';
+}
+
+/** 一键清空：全局搜索框 + 所有列筛选 */
+function clearAllFilters() {
+  const inp = document.getElementById('accountSearchInput');
+  if (inp) inp.value = '';
+  document.querySelectorAll('#filterRow [data-k]').forEach(el => { el.value = ''; });
+  applyFilters();
+}
+
+function renderPage() {
+  const total = filteredRows.length;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  if (currentPage > totalPages) currentPage = totalPages;
+  const start = (currentPage - 1) * PAGE_SIZE;
+  renderBody(filteredRows.slice(start, start + PAGE_SIZE));
+  renderPager(total, totalPages);
+}
+
+function renderPager(total, totalPages) {
+  document.getElementById('pager').innerHTML =
+    '<button class="btn ghost sm" onclick="goPage(' + (currentPage - 1) + ')"' + (currentPage <= 1 ? ' disabled' : '') + '>‹ 上一页</button>' +
+    '<span class="page-info">第 ' + currentPage + ' / ' + totalPages + ' 页 · 共 ' + total + ' 条</span>' +
+    '<button class="btn ghost sm" onclick="goPage(' + (currentPage + 1) + ')"' + (currentPage >= totalPages ? ' disabled' : '') + '>下一页 ›</button>';
+}
+
+function goPage(p) {
+  const totalPages = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
+  if (p < 1 || p > totalPages) return;
+  currentPage = p;
+  renderPage();
+}
+
+/* 截图字段兼容：
+   - 账号页上传：存纯文件名，如  a.png
+   - 取号页上传：存 JSON 数组，元素是完整路径 /cxd/api/zzz/take-number/images/xxx.png
+   - 也可能直接是 http(s) 链接或 / 开头的路径 */
+function imgList(v) {
+  if (!v) return [];
+  const s = String(v).trim();
+  if (!s) return [];
+  if (s.startsWith('[')) {
+    try {
+      const arr = JSON.parse(s);
+      return Array.isArray(arr) ? arr.map(x => String(x || '').trim()).filter(Boolean) : [];
+    } catch (e) { return []; }
+  }
+  return [s];
+}
+
+function imgUrl(name) {
+  const s = String(name || '').trim();
+  if (!s) return '';
+  if (/^https?:\/\//i.test(s)) return s;     // 完整外链
+  if (s.startsWith('/')) return s;           // 站内绝对路径（取号页上传）
+  return API_BASE + '/file/' + encodeURIComponent(s);   // 纯文件名（账号页上传）
+}
+
+/* ==================== 截图预览弹窗 ==================== */
+let previewOriginUrl = '';
+
+/** 点列表缩略图：弹窗里显示 ≤100KB 的压缩预览图；原图要点弹窗左下角「查看原图」才开 */
+function previewImage(imgEl) {
+  if (!imgEl) return;
+  const full = imgEl.dataset.full || '';
+  const preview = imgEl.dataset.preview || full;
+  previewOriginUrl = full;
+  const big = document.getElementById('imgPreviewBig');
+  big.onerror = () => { big.onerror = null; big.src = full; };   // 预览图 404（外链/缩略失败）退回原图
+  big.src = preview;
+  openModal('imgPreviewModal');
+}
+
+/** 弹窗左下角「查看原图」：新页面打开原图 */
+function openOriginImage() {
+  if (!previewOriginUrl) return;
+  window.open(previewOriginUrl);
+}
+
+function renderBody(rows) {
+  const body = document.getElementById('acctBody');
+  const cols = visCols();
+  if (!rows.length) {
+    const msg = allAccounts.length ? '无匹配数据' : '暂无账号';
+    body.innerHTML = '<tr><td colspan="' + (cols.length + 1) + '" class="empty">' + msg + '</td></tr>';
+    return;
+  }
+  body.innerHTML = rows.map(a => {
+    const av = normAvail(a.available);
+    const available = av === '1' ? '<span class="badge ok">可用</span>'
+      : av === '0' ? '<span class="badge err">不可用</span>'
+      : '<span class="badge muted">未填</span>';
+    const link = a.verifyLink ? '<a href="' + esc(a.verifyLink) + '" target="_blank" rel="noopener" title="' + esc(a.verifyLink) + '">🔗 打开</a>' : '';
+    // 截图：列表只加载 30×30 JPEG 缩略图（max=4KB，省带宽）；点图弹窗看预览（≤100KB），要点弹窗左下角才开原图
+    const img = imgList(a.unavailableImage).map(u => {
+      const full = imgUrl(u);
+      const thumb = '/api/lcms/thumb?w=30&max=4&src=' + encodeURIComponent(full);
+      const preview = '/api/lcms/thumb?w=1200&max=100&src=' + encodeURIComponent(full);
+      return '<img class="thumb" style="width:30px;height:30px" src="' + thumb + '"' +
+        ' loading="lazy" data-full="' + esc(full) + '" data-preview="' + esc(preview) + '"' +
+        ' onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src=this.dataset.full;this.dataset.preview=this.dataset.full;}"' +
+        ' onclick="previewImage(this)">';
+    }).join('');
+    let tds = '';
+    cols.forEach(c => {
+      if (c.img) tds += '<td>' + img + '</td>';
+      else if (c.avail) tds += '<td>' + available + '</td>';
+      else if (c.key === 'verifyLink') tds += '<td>' + link + '</td>';
+      else if (c.clip) tds += '<td>' + (a[c.key] ? '<span class="cell-clip" onclick="lcmsShowFullText(this.textContent)">' + esc(a[c.key]) + '</span>' : '') + '</td>';
+      else tds += '<td>' + esc(a[c.key] || '') + '</td>';
+    });
+    tds += '<td style="white-space:nowrap"><button class="btn ghost sm" onclick="edit(' + a.id + ')">编辑</button> ' +
+      '<button class="btn ghost sm" onclick="window.open(\'/lcms/rebill.html?accountId=' + a.id + '\', \'_blank\')">报单</button> ' +
+      '<button class="btn danger sm" onclick="del(' + a.id + ')">删除</button></td>';
+    return '<tr>' + tds + '</tr>';
+  }).join('');
+}
+
+async function loadAll() {
+  const r = await apiGet(API_BASE + '/account/list');
+  allAccounts = r.ok ? r.data : [];
+  applyFilters();
+}
+
+function showTopInfo(text) {
+  const el = document.getElementById('topInfo');
+  el.textContent = '✅ ' + text;
+  el.style.display = 'block';
+}
+
+/* ==================== 导出（可选字段） ==================== */
+const EXPORT_TABLE = 'lcms_account';
+
+/** 点「导出」：弹窗选字段 → 带 columns 请求后端 */
+async function exportExcel() {
+  const cols = await pickExportColumns(EXPORT_TABLE);
+  if (!cols) return;
+
+  let r;
+  try {
+    r = await fetch(API_BASE + '/account/export', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(Object.assign({}, readFiltersForExport(), { columns: cols }))
+    });
+  } catch (e) {
+    toast('导出失败：' + e.message, false);
+    return;
+  }
+  if (!r.ok) {
+    let msg = '导出失败';
+    try { const j = await r.json(); if (j && (j.msg || j.error)) msg = j.msg || j.error; } catch (e) {}
+    toast(msg, false);
+    return;
+  }
+  const blob = await r.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = '账号导出.xlsx';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  toast('已导出 ' + filteredRows.length + ' 条 / ' + cols.length + ' 个字段');
+}
+
+function edit(id) {
+  const a = allAccounts.find(x => x.id === id);
+  if (!a) return;
+  editId = id;
+  document.getElementById('modalTitle').textContent = '编辑账号';
+    document.getElementById('f_douyinNo').value = a.douyinNo || '';
+    document.getElementById('f_phone').value = a.phone || '';
+    document.getElementById('f_email').value = a.email || '';
+    document.getElementById('f_password').value = a.password || '';
+    document.getElementById('f_loginMethod').value = a.loginMethod || '';
+    document.getElementById('f_user').value = a.user || '';
+    document.getElementById('f_teenPassword').value = a.teenPassword || '';
+    document.getElementById('f_verifyLink').value = a.verifyLink || '';
+    document.getElementById('f_available').value = a.available || '';
+    document.getElementById('f_unavailableReason').value = a.unavailableReason || '';
+    document.getElementById('f_accountSource').value = a.accountSource || '';
+    imageName = a.unavailableImage || '';
+    const pv = document.getElementById('f_imagePreview');
+    if (imageName) {
+      pv.src = API_BASE + '/file/' + encodeURIComponent(imageName);
+      pv.classList.remove('hidden');
+    } else {
+      pv.classList.add('hidden');
+    }
+    document.getElementById('f_image').value = '';
+    openModal('editModal');
+}
+
+async function save() {
+  const body = {
+    id: editId,
+    douyinNo: document.getElementById('f_douyinNo').value.trim(),
+    phone: document.getElementById('f_phone').value.trim(),
+    email: document.getElementById('f_email').value.trim(),
+    password: document.getElementById('f_password').value,
+    loginMethod: document.getElementById('f_loginMethod').value.trim(),
+    user: document.getElementById('f_user').value.trim(),
+    teenPassword: document.getElementById('f_teenPassword').value,
+    verifyLink: document.getElementById('f_verifyLink').value.trim(),
+    available: document.getElementById('f_available').value,
+    unavailableReason: document.getElementById('f_unavailableReason').value.trim(),
+    unavailableImage: imageName,
+    accountSource: document.getElementById('f_accountSource').value.trim()
+  };
+  const r = await apiPost(API_BASE + '/account/save', body);
+  if (r.ok) {
+    toast('已保存');
+    closeModal('editModal');
+    loadAll();
+  } else {
+    toast(r.msg || '保存失败', false);
+  }
+}
+
+async function del(id) {
+  if (!confirm('确认删除该账号？')) return;
+  const r = await apiPost(API_BASE + '/account/delete?id=' + id);
+  if (r.ok) { toast('已删除'); loadAll(); } else { toast(r.msg || '删除失败', false); }
+}
+
+// Excel 导入
+document.getElementById('importFile').addEventListener('change', async function () {
+  const file = this.files[0];
+  if (!file) return;
+  const fd = new FormData();
+  fd.append('file', file);
+  let r;
+  try {
+    r = await apiForm(API_BASE + '/account/import', fd);
+  } catch (e) {
+    toast('导入失败：' + e.message, false);
+    this.value = '';
+    return;
+  }
+  const d = (r && r.ok) ? (r.data || {}) : {};
+  const errs = d.errors || [];
+  if (errs.length) {
+    document.getElementById('importTitle').textContent = '导入失败';
+    document.getElementById('importSub').textContent = '共 ' + errs.length + ' 个问题，整个模板未导入，请修正后重新导入：';
+    document.getElementById('importErrors').innerHTML =
+      errs.map(e => '<div style="color:#d03050;padding:2px 0">✖ ' + esc(e) + '</div>').join('');
+    openModal('importModal');
+  } else if (r && r.ok) {
+    await loadAll();
+    toast('导入成功 ' + (d.imported || 0) + ' 条');
+    showTopInfo('本次导入 ' + (d.imported || 0) + ' 条账号，账号总数 ' + allAccounts.length + ' 个');
+  } else {
+    toast((r && r.msg) || '导入失败', false);
+  }
+  this.value = '';
+});
+
+/* ==================== 新增订单（补单） ====================
+   只向 lcms_order / order_record 追加新增订单；
+   不删旧单、不改 lcms_account。报单判定与取号页一致。 */
+let apAccount = null;   // 当前选中账号
+let apHint = null;      // /order/append/hint 返回
+let apRows = [];        // [{no, followed, market, product, statusChoice, commission}]
+let apExpanded = false; // 现有订单是否展开
+let apBusy = false;     // 请求进行中
+
+function apOpen() {
+  apAccount = null; apHint = null; apRows = []; apExpanded = false; apBusy = false;
+  document.getElementById('apKey').value = '';
+  document.getElementById('apHits').innerHTML = '';
+  document.getElementById('apAcct').innerHTML = '';
+  document.getElementById('apExistSec').style.display = 'none';
+  document.getElementById('apEditSec').style.display = 'none';
+  document.getElementById('apSavedSec').style.display = 'none';
+  document.getElementById('apSavedSec').innerHTML = '';
+  openModal('apModal');
+}
+
+function apClose() { closeModal('apModal'); }
+
+function apKv(k, v, cp) {
+  return '<div class="ap-kv"><span class="k">' + k + '</span>' +
+    (cp ? '<span class="v cp" onclick="apCopy(this)">' + esc(v) + '</span>'
+        : '<span class="v">' + esc(v) + '</span>') + '</div>';
+}
+
+function apCopy(el) {
+  const t = el ? el.textContent : '';
+  if (!t) return;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(t);
+      toast('已复制');
+      return;
+    }
+  } catch (e) { }
+  toast('已复制');
+}
+
+function apBadge(s) {
+  const cls = s === '已跟单' ? 'ok' : s === '被退款' ? 'err'
+    : s === '直下商品' ? 'warn' : s === '商城下单' ? 'acc' : 'muted';
+  return '<span class="badge ' + cls + '">' + esc(s || '未填') + '</span>';
+}
+
+/* ---------- ① 搜索账号 ---------- */
+function apSearch() {
+  const k = String(document.getElementById('apKey').value || '').trim().toLowerCase();
+  const box = document.getElementById('apHits');
+  if (!k) { toast('请输入抖音号 / 手机号 / 邮箱号', false); return; }
+  const hits = (allAccounts || []).filter(a =>
+    [a.douyinNo, a.phone, a.email, a.accountNo, a.user]
+      .some(v => v && String(v).toLowerCase().includes(k))
+  ).slice(0, 20);
+  if (!hits.length) {
+    box.innerHTML = '<div class="empty" style="padding:12px 0;">没有匹配的账号</div>';
+    return;
+  }
+  box.innerHTML = hits.map(a =>
+    '<div class="ap-hit"><div class="m">' +
+      '<div class="no">' + esc(a.douyinNo || ('#' + a.id)) + '</div>' +
+      '<div class="s">' + esc([a.phone, a.email,
+        a.accountNo ? '编号 ' + a.accountNo : '', a.user].filter(Boolean).join(' · ')) + '</div>' +
+    '</div><button class="btn sm" style="flex-shrink:0;" onclick="apUse(' + a.id + ')">使用</button></div>'
+  ).join('');
+}
+
+/* ---------- 选中账号：带出账号信息 + 现有订单 ---------- */
+async function apUse(id) {
+  const a = (allAccounts || []).find(x => Number(x.id) === Number(id));
+  if (!a) return;
+  const r = await apiGet(API_BASE + '/order/append/hint?accountId=' + id);
+  if (!r.ok) { toast(r.msg || '加载失败', false); return; }
+  apAccount = a;
+  apHint = r.data || {};
+  apRows = [{ no: '' }];
+  apExpanded = false;
+
+  document.getElementById('apHits').innerHTML = '';
+  document.getElementById('apKey').value = a.douyinNo || ('#' + a.id);
+
+  const h = apHint.account || {};
+  let html = '';
+  if (h.douyinNo) html += apKv('抖音号', h.douyinNo, true);
+  if (h.phone) html += apKv('手机号', h.phone, true);
+  if (h.email) html += apKv('邮箱号', h.email, true);
+  if (h.accountNo) html += apKv('账号编号', h.accountNo, false);
+  if (h.user) html += apKv('使用人', h.user, false);
+  document.getElementById('apAcct').innerHTML = html;
+
+  // 是否可用：只读展示（保存时不写 lcms_account）
+  document.getElementById('apAvail').value =
+    h.available === '1' ? '可用' : (h.available === '0' ? '不可用' : '未填');
+
+  // 下单员默认值 = 该账号历史 lcms_order.payer 出现最多的那个
+  const names = (apHint.persons || []).map(p => p.name || p.shortName).filter(Boolean);
+  const def = apHint.defaultPayer || 'hgp';
+  if (names.indexOf(def) < 0) names.unshift(def);
+  document.getElementById('apFollower').innerHTML = names.map(n =>
+    '<option value="' + esc(n) + '"' + (n === def ? ' selected' : '') + '>' + esc(n) + '</option>').join('');
+
+  // 状态筛选
+  const byStatus = (apHint.statusSummary && apHint.statusSummary.byStatus) || {};
+  document.getElementById('apStFilter').innerHTML = '<option value="">全部状态</option>' +
+    Object.keys(byStatus).map(s => '<option value="' + esc(s) + '">' + esc(s) + '</option>').join('');
+
+  document.getElementById('apExistSec').style.display = 'block';
+  document.getElementById('apEditSec').style.display = 'block';
+  document.getElementById('apSavedSec').style.display = 'none';
+  document.getElementById('apSavedSec').innerHTML = '';
+  apRenderExist();
+  apRenderRows();
+}
+
+/* ---------- ② 现有订单（只读） ---------- */
+function apRenderExist() {
+  const list = (apHint && apHint.existingOrders) || [];
+  const sum = (apHint && apHint.statusSummary) || {};
+  document.getElementById('apExistCnt').textContent = list.length + ' 单';
+
+  const byStatus = sum.byStatus || {};
+  const colorMap = { '已跟单': 'ok', '直下商品': 'warn', '商城下单': 'acc', '被退款': 'err' };
+  const chips = ['<span class="ap-chip">共<b>' + list.length + '</b></span>'];
+  Object.keys(byStatus).forEach(s => {
+    chips.push('<span class="ap-chip ' + (colorMap[s] || '') + '">' + esc(s) + '<b>' + byStatus[s] + '</b></span>');
+  });
+  if (sum.refunded) {
+    chips.push('<span class="ap-chip err">已退款<b>' + sum.refunded + '</b></span>');
+  }
+  document.getElementById('apSum').innerHTML = chips.join('');
+
+  const box = document.getElementById('apExistList');
+  if (!list.length) {
+    box.innerHTML = '<div class="empty" style="padding:14px 0;">该账号还没有订单，可直接补单</div>';
+    return;
+  }
+  const f = document.getElementById('apStFilter').value;
+  const rows = f ? list.filter(o => (o.status || '') === f) : list;
+  if (!rows.length) {
+    box.innerHTML = '<div class="empty" style="padding:14px 0;">当前筛选下没有订单</div>';
+    return;
+  }
+  const show = apExpanded ? rows : rows.slice(0, 5);
+  let t = '<div class="ap-list"><table><thead><tr>' +
+    '<th>订单号</th><th>状态</th><th>产品</th><th>跟单系统</th><th>下单时间</th>' +
+    '</tr></thead><tbody>';
+  t += show.map(o =>
+    '<tr><td style="font-weight:800;">' + esc(o.orderNo) + '</td>' +
+    '<td>' + apBadge(o.status) + (o.isRefunded === 1 ? ' <span class="badge err">已退款</span>' : '') + '</td>' +
+    '<td>' + esc(o.product || '') + '</td>' +
+    '<td>' + esc(o.followSystem || '—') + '</td>' +
+    '<td style="color:#6b7186;">' + esc(o.orderTime || '') + '</td></tr>'
+  ).join('');
+  t += '</tbody></table></div>';
+  if (rows.length > 5) {
+    t += '<span class="ap-more" onclick="apToggleExpand()">' +
+      (apExpanded ? '收起' : '展开全部（共 ' + rows.length + ' 条）') + '</span>';
+  }
+  box.innerHTML = t;
+}
+
+function apToggleExpand() { apExpanded = !apExpanded; apRenderExist(); }
+
+/* ---------- ③ 补单行 ---------- */
+function apRenderRows() {
+  if (!apRows.length) apRows = [{ no: '' }];
+  document.getElementById('apRows').innerHTML = apRows.map((r, i) => apRowHtml(i, r)).join('');
+}
+
+function apRowHtml(i, r) {
+  const canAdd = (r.no || '').trim().length >= 10;
+  let st;
+  if (r.followed === true) {
+    st = '<span class="badge ok">已跟单</span>';
+  } else if (r.followed === false) {
+    st = '<select class="st" onchange="apSetStatus(' + i + ',this.value)">' +
+      '<option value="直下商品"' + (r.statusChoice !== '商城下单' ? ' selected' : '') + '>直下商品</option>' +
+      '<option value="商城下单"' + (r.statusChoice === '商城下单' ? ' selected' : '') + '>商城下单</option>' +
+      '</select>';
+  } else {
+    st = '<span class="badge muted">待报单</span>';
+  }
+  let h = '<div class="ap-row">' +
+    '<input class="no" type="text" inputmode="numeric" maxlength="21" placeholder="抖音订单号（≥10位）" value="' + esc(r.no) + '" ' +
+      'oninput="apSetNo(' + i + ',this.value)">' + st +
+    '<button class="ap-mini plus" onclick="apAddRow(' + i + ')"' + (canAdd ? '' : ' disabled') + '>＋</button>' +
+    '<button class="ap-mini" onclick="apDelRow(' + i + ')"' + (apRows.length <= 1 ? ' disabled' : '') + '>－</button>' +
+    '</div>';
+  if (r.followed === false) {
+    h += '<input class="ap-prod" type="text" placeholder="产品（必填）" value="' + esc(r.product || '') + '" ' +
+      'oninput="apSetProduct(' + i + ',this.value)">';
+  } else if (r.followed === true && r.product) {
+    h += '<div class="ap-ro">' + esc(r.product) +
+      (r.market ? ' · ' + esc(r.market) : '') +
+      (r.commission != null ? ' · 返利 ' + esc(r.commission) : '') + '</div>';
+  }
+  return h;
+}
+
+function apSetNo(i, v) {
+  const had = apRows[i].followed !== undefined;
+  apRows[i].no = v;
+  if (had) {
+    // 改过单号，旧预查结果作废（一次性重渲染）
+    apRows[i].followed = undefined; apRows[i].product = ''; apRows[i].statusChoice = '';
+    apRows[i].market = ''; apRows[i].commission = null;
+    apRenderRows();
+    const inputs = document.querySelectorAll('#apRows .no');
+    if (inputs[i]) { inputs[i].focus(); inputs[i].setSelectionRange(v.length, v.length); }
+    return;
+  }
+  // 未预查过：只就地更新「＋」可用状态，避免重渲染丢焦点
+  const rowEl = document.querySelectorAll('#apRows .ap-row')[i];
+  if (rowEl) {
+    const plus = rowEl.querySelector('.ap-mini.plus');
+    if (plus) plus.disabled = v.trim().length < 10;
+  }
+}
+
+function apSetStatus(i, v) { apRows[i].statusChoice = v; }
+function apSetProduct(i, v) { apRows[i].product = v; }
+
+function apDelRow(i) {
+  if (apRows.length <= 1) return;
+  apRows.splice(i, 1);
+  apRenderRows();
+}
+
+/* ---------- 点「＋」：只预查当前这一行 ---------- */
+async function apAddRow(i) {
+  if (apBusy) return;
+  const no = (apRows[i].no || '').trim();
+  if (!no) { toast('订单号不能为空', false); return; }
+  if (!/^\d{10,21}$/.test(no)) { toast('订单号需为 10~21 位纯数字', false); return; }
+  if (apRows.some((r, idx) => idx !== i && (r.no || '').trim() === no)) {
+    toast('本次已加入过该订单号', false); return;
+  }
+  apBusy = true;
+  try {
+    const r = await apiPost(API_BASE + '/order/append/preview', { accountId: apAccount.id, orderNo: no });
+    if (!r.ok) { toast(r.msg || '预查失败', false); return; }
+    const d = r.data || {};
+    apRows[i].followed = !!d.followed;
+    if (d.followed) {
+      apRows[i].market = d.market || '';
+      apRows[i].product = d.productName || '';
+      apRows[i].commission = d.commission;
+      apRows[i].statusChoice = '';
+    } else {
+      apRows[i].market = ''; apRows[i].product = ''; apRows[i].statusChoice = '直下商品';
+    }
+    // 末尾已有空行就不再追加
+    const last = apRows[apRows.length - 1];
+    if (!last || (last.no || '').trim()) apRows.push({ no: '' });
+    apRenderRows();
+    toast(d.followed ? '已跟单（' + (d.market || '') + '）' : '跟单失败，请选状态并填产品', !!d.followed);
+  } catch (e) {
+    toast('预查失败：' + e.message, false);
+  } finally {
+    apBusy = false;
+  }
+}
+
+/* ---------- 保存 ---------- */
+function apAskSave() {
+  const items = apRows.filter(r => (r.no || '').trim());
+  if (!items.length) { toast('请至少填写一个订单号', false); return; }
+  if (items.some(r => r.followed === undefined)) { toast('有订单还没点「＋」预查', false); return; }
+  for (const r of items) {
+    if (r.followed === false && !(r.product || '').trim()) {
+      toast('请填写产品：' + r.no.trim(), false); return;
+    }
+  }
+  const followed = items.filter(r => r.followed).length;
+  const existCount = ((apHint && apHint.existingOrders) || []).length;
+  document.getElementById('apConfirmBody').innerHTML =
+    '<div>已有订单 <b>' + existCount + '</b> 单　<span style="color:#8d93a8;font-size:12.5px;">（不提交，原样保留）</span></div>' +
+    '<div>本次新增 <b>' + items.length + '</b> 单　<span style="color:#8d93a8;font-size:12.5px;">（将追加写入）</span></div>' +
+    '<div style="color:#8d93a8;font-size:12.5px;margin-top:4px;">其中已跟单 ' + followed +
+      ' 单、跟单失败 ' + (items.length - followed) + ' 单</div>';
+  openModal('apConfirmModal');
+}
+
+async function apDoSave() {
+  if (apBusy) return;
+  const items = apRows.filter(r => (r.no || '').trim());
+  if (!items.length) { toast('请至少填写一个订单号', false); return; }
+  const follower = document.getElementById('apFollower').value;
+  const payer = document.getElementById('apPayer').value;
+  const orders = items.map(r => ({
+    orderNo: r.no.trim(),
+    status: r.followed ? '' : (r.statusChoice || '直下商品'),
+    product: r.followed ? '' : (r.product || '').trim()
+  }));
+  apBusy = true;
+  closeModal('apConfirmModal');
+  try {
+    const r = await apiPost(API_BASE + '/order/append/save',
+      { accountId: apAccount.id, follower, payer, orders });
+    if (!r.ok) { toast(r.msg || '保存失败', false); return; }
+    const d = r.data || {};
+    toast('已新增 ' + (d.savedCount || 0) + ' 单');
+    apRenderSaved(d);
+    // 重新拉取现有订单，能看到刚补进去的单
+    const r2 = await apiGet(API_BASE + '/order/append/hint?accountId=' + apAccount.id);
+    if (r2.ok) { apHint = r2.data; apExpanded = true; apRenderExist(); }
+  } catch (e) {
+    toast('保存失败：' + e.message, false);
+  } finally {
+    apBusy = false;
+  }
+}
+
+function apRenderSaved(d) {
+  const list = d.orders || [];
+  document.getElementById('apEditSec').style.display = 'none';
+  const box = document.getElementById('apSavedSec');
+  box.style.display = 'block';
+  box.innerHTML = '<div class="ap-sec">' +
+    '<h4>本次已新增 <span class="cnt">' + list.length + ' 单</span></h4>' +
+    list.map(o =>
+      '<div class="ap-saved"><span class="no">' + esc(o.orderNo) + '</span>' + apBadge(o.status) +
+      '<span style="font-size:12px;color:#6b7186;">' + esc(o.product || '') +
+      (o.market ? ' · ' + esc(o.market) : '') + '</span></div>').join('') +
+    '<div class="ap-hint">下单员：' + esc(d.follower || '') + ' · 付款人：' + esc(d.payer || '') +
+      '<br>旧订单一条未动，上方「现有订单」已刷新。</div>' +
+    '<div class="btn-row">' +
+      '<button class="btn ghost" onclick="apAgain()">再补一单</button>' +
+      '<button class="btn" onclick="apClose()">关闭</button>' +
+    '</div></div>';
+  window.scrollTo(0, 0);
+}
+
+function apAgain() {
+  apRows = [{ no: '' }];
+  document.getElementById('apSavedSec').style.display = 'none';
+  document.getElementById('apSavedSec').innerHTML = '';
+  document.getElementById('apEditSec').style.display = 'block';
+  apRenderRows();
+}
+
+// 底部固定横向滚动条（与 .table-wrap 双向同步）+ 表格行点击选中加深
+LcmsHBar.bind(document.querySelector('.table-wrap'));
+LcmsRowSelect.bind(document.querySelector('.acct-table'));
+
+// 先拉服务端字段配置（数据库全部列），再建表；失败则退回页面默认列
+LcmsCols.load('account')
+  .then(() => { applyColConfig(); buildTable(); loadAll(); })
+  .catch(() => { buildTable(); loadAll(); });
+</script>
+</body>
+</html>

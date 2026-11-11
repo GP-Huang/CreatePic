@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>猛中福袋</title>
+<style>
+  :root {
+    --accent: #6d5df6;
+    --grad: linear-gradient(135deg, #6d5df6 0%, #4f8df7 100%);
+    --ink: #20233a;
+    --ink2: #6b7186;
+    --line: #e8eaf6;
+    --ok: #22a06b;
+    --err: #e05260;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: "Microsoft YaHei", "PingFang SC", -apple-system, sans-serif;
+    background: linear-gradient(160deg, #f8f8ff 0%, #eef0fe 45%, #eaf2ff 100%);
+    min-height: 100vh; color: var(--ink); padding: 14px;
+  }
+  .wrap { max-width: 940px; margin: 0 auto; }
+
+  .card { background: #fff; border-radius: 16px; box-shadow: 0 10px 30px rgba(78,84,200,.10); border: 1px solid var(--line); padding: 14px; margin-bottom: 12px; }
+
+  .tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+  .tab { flex: 1; padding: 12px 0; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink2); font-size: 15px; font-weight: 800; cursor: pointer; }
+  .tab.active { background: var(--grad); color: #fff; border-color: transparent; box-shadow: 0 8px 20px rgba(91,92,240,.26); }
+
+  .field { margin: 10px 0; }
+  .field label { display: block; font-size: 13px; color: var(--ink2); margin-bottom: 6px; font-weight: 700; }
+  input[type=text], select {
+    width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 11px;
+    font-size: 15px; color: var(--ink); background: #fbfbfe; outline: none;
+  }
+  input[type=text]:focus, select:focus { border-color: var(--accent); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+
+  .addr-btn {
+    width: 100%; padding: 12px; border: 1px dashed rgba(109,93,246,.5); border-radius: 11px;
+    background: #fbfbfe; color: var(--accent); font-size: 15px; font-weight: 800; cursor: pointer;
+    text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .addr-btn:active { background: #eef0fe; }
+
+  .btn { padding: 14px 0; width: 100%; border: 0; border-radius: 13px; font-size: 16px; font-weight: 800; color: #fff; background: var(--grad); cursor: pointer; box-shadow: 0 8px 20px rgba(91,92,240,.26); margin-top: 6px; }
+  .btn:active { transform: scale(.98); }
+  .btn:disabled { background: #c9ccdd; box-shadow: none; }
+
+  .list-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .cnt { font-size: 12px; font-weight: 800; color: var(--accent); background: #eeefff; padding: 4px 10px; border-radius: 20px; }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { padding: 9px 10px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+  th { background: #f7f8fc; font-weight: 800; color: var(--ink2); position: sticky; top: 0; }
+  tbody tr:last-child td { border-bottom: 0; }
+  .badge { font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 20px; }
+  .badge.on { background: #e6f7ef; color: var(--ok); }
+  .badge.off { background: #eef0f5; color: var(--ink2); }
+  .muted { color: #b6bbcc; }
+  .mini-copy {
+    border: 1px solid var(--line); background: #fff; color: var(--accent);
+    border-radius: 8px; padding: 5px 12px; font-size: 12px; font-weight: 800; cursor: pointer;
+  }
+  .mini-copy:active { background: #eef0fe; }
+
+  .empty-box { text-align: center; color: #9aa0b4; font-size: 14px; padding: 40px 0; line-height: 2; }
+
+  /* ===== 跟单 Tab ===== */
+  .toolbar { display: flex; gap: 8px; margin-bottom: 10px; }
+  .toolbar input {
+    flex: 1; padding: 11px 12px; border: 1px solid var(--line); border-radius: 11px;
+    font-size: 14px; background: #fbfbfe; outline: none;
+  }
+  .toolbar input:focus { border-color: var(--accent); }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .chip {
+    padding: 7px 14px; border-radius: 20px; border: 1px solid var(--line); background: #fff;
+    font-size: 12.5px; font-weight: 800; color: var(--ink2); cursor: pointer; user-select: none;
+  }
+  .chip.on { background: #eeefff; color: var(--accent); border-color: rgba(109,93,246,.4); }
+
+  /* 跟单卡片：与 zzz/follower.html 的 .order 一致（浅底 + 左侧强调条），订单之间分隔清晰 */
+  .item {
+    background: #f2f4fd; border: 1px solid #dee2f4; border-left: 3px solid var(--accent);
+    border-radius: 12px; padding: 12px 12px 10px; margin-bottom: 12px;
+  }
+  .item.done { background: #f1fbf5; border-color: #cdebd9; border-left-color: var(--ok); }
+  .item .head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .item .no { font-size: 14px; font-weight: 800; }
+  .item .time { margin-left: auto; font-size: 11.5px; color: #9aa0b4; }
+  .item .meta { font-size: 13px; font-weight: 900; color: var(--ink); margin-bottom: 10px; word-break: break-all; }
+  .item .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .item .fields input {
+    width: 100%; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px;
+    font-size: 14px; background: #fff; outline: none;
+  }
+  .item .fields input:focus { border-color: var(--accent); }
+  .item .foot { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+  .item .saved { font-size: 12px; color: var(--ok); font-weight: 700; }
+  .btn.sm { width: auto; padding: 10px 26px; font-size: 14px; margin-top: 0; }
+
+  .toast { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); background: #30334d; color: #fff; padding: 12px 22px; border-radius: 12px; font-size: 14px; z-index: 999; opacity: 0; pointer-events: none; transition: opacity .2s; max-width: 88vw; text-align: center; }
+  .toast.show { opacity: 1; }
+  .toast.ok { background: var(--ok); }
+  .toast.err { background: var(--err); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="zzz-nav"></div>
+  <script src="/zzz/nav.js"></script>
+
+  <div class="tabs">
+    <button class="tab active" id="tabOrder" onclick="switchTab('order')">下单</button>
+    <button class="tab" id="tabFollow" onclick="switchTab('follow')">跟单</button>
+  </div>
+
+  <!-- ============ Tab① 下单 ============ -->
+  <div id="orderView">
+    <div class="card">
+      <!-- 第 1 行：手机编号 + 随机地址 + 下单地址 -->
+      <div class="grid3" style="margin-top:2px">
+        <div class="field" style="margin-top:0">
+          <label>手机编号</label>
+          <input type="text" id="phoneNo" maxlength="64" autocomplete="off">
+        </div>
+        <div class="field" style="margin-top:0">
+          <label>随机地址</label>
+          <button class="addr-btn" onclick="copyRandomAddress()">🎲 点击复制</button>
+        </div>
+        <div class="field" style="margin-top:0">
+          <label>下单地址</label>
+          <button class="addr-btn" onclick="copyAddress()">📍 点击复制</button>
+        </div>
+      </div>
+
+      <!-- 第 2 行：产品 + 是否为返利 -->
+      <div class="grid2">
+        <div class="field">
+          <label>产品</label>
+          <select id="product" onchange="refreshSaveBtn()"><option value="">请选择</option></select>
+        </div>
+        <div class="field">
+          <label>是否为返利</label>
+          <select id="isRebate">
+            <option value="0" selected>否</option>
+            <option value="1">是</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- 第 3 行：订单号 -->
+      <div class="field">
+        <label>订单号</label>
+        <input type="text" id="orderNo" maxlength="64" autocomplete="off" oninput="refreshSaveBtn()">
+      </div>
+
+      <button class="btn" id="saveBtn" onclick="doSave()" disabled>保存</button>
+    </div>
+
+    <div class="card">
+      <div class="list-head">
+        <span class="cnt" id="cnt">共 0 单</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>编号</th>
+              <th>手机编号</th>
+              <th>订单号</th>
+              <th>快递单号</th>
+              <th>产品</th>
+              <th>取件码</th>
+              <th>下单地址</th>
+              <th>下单时间</th>
+              <th>是否为返利</th>
+            </tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ Tab② 跟单 ============ -->
+  <div id="followView" style="display:none">
+    <div class="card">
+      <div class="toolbar">
+        <input id="fKw" type="text" placeholder="搜索：手机编号 / 订单号 / 快递单号 / 取件码" autocomplete="off" oninput="renderFollow()">
+      </div>
+      <div class="chips">
+        <span class="chip" data-f="all" onclick="setFollowFilter('all')">全部 (<span id="cAll">0</span>)</span>
+        <span class="chip on" data-f="waitExpress" onclick="setFollowFilter('waitExpress')">待填快递单号 (<span id="cWaitExpress">0</span>)</span>
+        <span class="chip" data-f="waitCode" onclick="setFollowFilter('waitCode')">待填取件码 (<span id="cWaitCode">0</span>)</span>
+        <span class="chip" data-f="done" onclick="setFollowFilter('done')">已完成 (<span id="cDone">0</span>)</span>
+      </div>
+      <div id="followList"></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const segs = location.pathname.split('/').filter(Boolean);
+const ROOM = (segs.length >= 2 && segs[1] === 'zzz') ? decodeURIComponent(segs[0]) : null;
+const API = (ROOM ? '/' + encodeURIComponent(ROOM) : '') + '/api/zzz/fudai';
+
+let rows = [];
+let addressText = '';
+let busy = false;
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function toast(msg, cls) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (cls ? ' ' + cls : '');
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.className = 'toast', 2400);
+}
+
+async function get(path) {
+  const r = await fetch(API + path);
+  return r.json();
+}
+
+async function post(path, body) {
+  const r = await fetch(API + path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body || {})
+  });
+  return r.json();
+}
+
+/* ==================== Tab ==================== */
+function switchTab(k) {
+  const order = k === 'order';
+  document.getElementById('orderView').style.display = order ? 'block' : 'none';
+  document.getElementById('followView').style.display = order ? 'none' : 'block';
+  document.getElementById('tabOrder').classList.toggle('active', order);
+  document.getElementById('tabFollow').classList.toggle('active', !order);
+  if (!order) renderFollow();
+}
+
+/* ==================== 下单地址 ==================== */
+async function loadAddress() {
+  try {
+    const d = await get('/address');
+    if (d.ok && d.data) addressText = d.data.address || '';
+  } catch (e) { /* 取不到就留空，不影响下单 */ }
+}
+
+function copyAddress() {
+  // 优先用后端返回的地址；还没取到就现取一次
+  if (!addressText) {
+    loadAddress().then(() => addressText && copyText(addressText, '已复制下单地址'));
+    return;
+  }
+  copyText(addressText, '已复制下单地址');
+}
+
+/** 随机地址：每次点都从后端固定地址池现取一条（不缓存），取到直接复制 */
+async function copyRandomAddress() {
+  try {
+    const d = await get('/random-address');
+    const addr = (d && d.ok && d.data && d.data.address) || '';
+    if (!addr) { toast('没有可用的随机地址', 'err'); return; }
+    copyText(addr, '已复制随机地址');
+  } catch (e) {
+    toast('获取随机地址失败', 'err');
+  }
+}
+
+/** 列表里复制某一单快照的下单地址（不重新生成） */
+function copyRowAddr(id) {
+  const r = rows.find(x => Number(x.id) === Number(id));
+  if (!r) return;
+  copyText(r.orderAddress || addressText, '已复制 #' + id + ' 的下单地址');
+}
+
+function copyText(text, okMsg) {
+  const fallback = () => {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    toast(ok ? (okMsg || '已复制') : '复制失败，请长按手动复制', ok ? 'ok' : 'err');
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text)
+      .then(() => toast(okMsg || '已复制', 'ok'))
+      .catch(fallback);
+    return;
+  }
+  fallback();
+}
+
+/* ==================== 保存 ==================== */
+
+/** 订单号最小长度（需**大于**该值） */
+const ORDER_NO_MIN_LEN = 10;
+
+/** 没选产品 / 没填订单号 时，保存按钮置灰不可点 */
+function refreshSaveBtn() {
+  const btn = document.getElementById('saveBtn');
+  if (!btn) return;
+  const product = document.getElementById('product').value;
+  const orderNo = document.getElementById('orderNo').value.trim();
+  btn.disabled = !(product && orderNo);
+}
+
+async function doSave() {
+  if (busy) return;
+  const phoneNo = document.getElementById('phoneNo').value.trim();
+  const orderNo = document.getElementById('orderNo').value.trim();
+  const product = document.getElementById('product').value;
+  const isRebate = Number(document.getElementById('isRebate').value) || 0;
+
+  if (!phoneNo) { toast('手机编号未填写', 'err'); document.getElementById('phoneNo').focus(); return; }
+  if (!product) { toast('产品未选择', 'err'); document.getElementById('product').focus(); return; }
+  if (!orderNo) { toast('订单号未填写', 'err'); document.getElementById('orderNo').focus(); return; }
+  if (orderNo.length <= ORDER_NO_MIN_LEN) {
+    toast('订单号需大于 ' + ORDER_NO_MIN_LEN + ' 位（当前 ' + orderNo.length + ' 位）', 'err');
+    document.getElementById('orderNo').focus();
+    return;
+  }
+
+  busy = true;
+  const btn = document.getElementById('saveBtn');
+  btn.disabled = true;
+  try {
+    let d = await post('/save', { phoneNo, orderNo, product, isRebate });
+    // 同一手机编号 7 天内已下过单：只提示，由下单员自己决定要不要继续（不想填就点取消）
+    if (!d.ok && d.needConfirm) {
+      const go = confirm(d.msg || ('该手机编号 ' + ((d.lastOrderTime && ('在 ' + d.lastOrderTime + ' 已下过单')) || '7 天内已下过单') + '，仍要继续保存吗？'));
+      if (!go) { toast('已取消，未保存', 'err'); return; }
+      d = await post('/save', { phoneNo, orderNo, product, isRebate, force: true });
+    }
+    if (!d.ok) { toast(d.msg || '保存失败', 'err'); return; }
+    clearForm();
+    addressText = '';                 // 保存后后端会换新地址，这里同步清空
+    await loadAddress();              // 重新取一份（服务端已清空缓存 → 生成新地址）
+    await loadList();
+    toast('已保存', 'ok');
+  } catch (e) {
+    toast('保存失败：' + e.message, 'err');
+  } finally {
+    busy = false;
+    btn.disabled = false;
+  }
+}
+
+function clearForm() {
+  document.getElementById('phoneNo').value = '';
+  document.getElementById('orderNo').value = '';
+  document.getElementById('product').value = '';
+  document.getElementById('isRebate').value = '0';
+  refreshSaveBtn();
+  document.getElementById('phoneNo').focus();
+}
+
+/* ==================== 列表 ==================== */
+async function loadList() {
+  const d = await get('/list');
+  if (!d.ok) { toast(d.msg || '加载失败', 'err'); return; }
+  const data = d.data || {};
+  rows = data.rows || [];
+  fillProducts(data.products || []);
+  renderList();
+  renderFollow();
+}
+
+let productsFilled = false;
+function fillProducts(list) {
+  if (productsFilled || !list.length) return;
+  document.getElementById('product').innerHTML = '<option value="">请选择</option>' +
+    list.map(p => '<option value="' + esc(p) + '">' + esc(p) + '</option>').join('');
+  productsFilled = true;
+}
+
+function renderList() {
+  document.getElementById('cnt').textContent = '共 ' + rows.length + ' 单';
+  const body = document.getElementById('tbody');
+  if (!rows.length) {
+    body.innerHTML = '<tr><td colspan="9"><div class="empty-box">还没有订单</div></td></tr>';
+    return;
+  }
+  body.innerHTML = rows.map(r =>
+    '<tr>' +
+      '<td><b>' + esc(r.id) + '</b></td>' +
+      '<td>' + esc(r.phoneNo) + '</td>' +
+      '<td>' + esc(r.orderNo) + '</td>' +
+      '<td>' + (r.expressNo ? esc(r.expressNo) : '<span class="muted">待补录</span>') + '</td>' +
+      '<td>' + esc(r.product) + '</td>' +
+      '<td>' + (r.pickupCode ? esc(r.pickupCode) : '<span class="muted">待补录</span>') + '</td>' +
+      '<td><button class="mini-copy" onclick="copyRowAddr(' + r.id + ')">📍 复制</button></td>' +
+      '<td>' + esc(r.orderTime) + '</td>' +
+      '<td><span class="badge ' + (r.isRebate ? 'on' : 'off') + '">' + (r.isRebate ? '是' : '否') + '</span></td>' +
+    '</tr>'
+  ).join('');
+}
+
+/* ==================== 跟单 Tab ==================== */
+let followFilter = 'waitExpress';   // 进入跟单页默认停在「待填快递单号」
+
+function isFollowDone(r) { return !!(r.expressNo && r.pickupCode); }
+
+function setFollowFilter(f) {
+  followFilter = f;
+  document.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.f === f));
+  renderFollow();
+}
+
+function renderFollow() {
+  const kwEl = document.getElementById('fKw');
+  const kw = ((kwEl && kwEl.value) || '').trim().toLowerCase();
+  const matchKw = r => !kw || [r.phoneNo, r.orderNo, r.expressNo, r.pickupCode]
+    .some(v => String(v || '').toLowerCase().includes(kw));
+  const matchFilter = r => {
+    if (followFilter === 'waitExpress') return !r.expressNo;
+    if (followFilter === 'waitCode') return !r.pickupCode;
+    if (followFilter === 'done') return isFollowDone(r);
+    return true;
+  };
+
+  document.getElementById('cAll').textContent = rows.length;
+  document.getElementById('cWaitExpress').textContent = rows.filter(r => !r.expressNo).length;
+  document.getElementById('cWaitCode').textContent = rows.filter(r => !r.pickupCode).length;
+  document.getElementById('cDone').textContent = rows.filter(isFollowDone).length;
+
+  const box = document.getElementById('followList');
+  if (!box) return;
+  const list = rows.filter(r => matchKw(r) && matchFilter(r));
+  if (!list.length) {
+    box.innerHTML = '<div class="empty-box">没有匹配的订单</div>';
+    return;
+  }
+
+  box.innerHTML = list.map(r => {
+    const done = isFollowDone(r);
+    return '<div class="item' + (done ? ' done' : '') + '">' +
+      '<div class="head">' +
+        '<span class="no">手机编号 ' + esc(r.phoneNo) + '</span>' +
+        '<span class="time">下单时间 ' + esc(r.orderTime) + '</span>' +
+      '</div>' +
+      '<div class="meta">' + esc(r.orderNo) + ' · ' + esc(r.product) + '</div>' +
+      '<div class="fields">' +
+        '<input type="text" id="fe' + r.id + '" value="' + esc(r.expressNo) + '" placeholder="快递单号" maxlength="64" autocomplete="off">' +
+        '<input type="text" id="fc' + r.id + '" value="' + esc(r.pickupCode) + '" placeholder="取件码" maxlength="64" autocomplete="off">' +
+      '</div>' +
+      '<div class="foot">' +
+        '<button class="btn sm" onclick="saveFollow(' + r.id + ')">保存</button>' +
+        (r.followTime ? '<span class="saved">' + esc(r.followTime) + '</span>' : '') +
+      '</div>' +
+    '</div>';
+  }).join('');
+}
+
+async function saveFollow(id) {
+  const eEl = document.getElementById('fe' + id);
+  const cEl = document.getElementById('fc' + id);
+  const expressNo = ((eEl && eEl.value) || '').trim();
+  const pickupCode = ((cEl && cEl.value) || '').trim();
+  if (!expressNo && !pickupCode) { toast('请至少填写快递单号或取件码', 'err'); return; }
+  try {
+    const d = await post('/save-follow', { id, expressNo, pickupCode });
+    if (!d.ok) { toast(d.msg || '保存失败', 'err'); return; }
+    await loadList();
+    toast('已保存', 'ok');
+  } catch (e) {
+    toast('保存失败：' + e.message, 'err');
+  }
+}
+
+/* ==================== 初始化 ==================== */
+document.getElementById('orderNo').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); doSave(); }
+});
+
+loadAddress();
+loadList().catch(() => {});
+refreshSaveBtn();
+</script>
+</body>
+</html>

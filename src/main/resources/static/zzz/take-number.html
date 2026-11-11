@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>取号</title>
+<style>
+  :root {
+    --accent: #6d5df6;
+    --grad: linear-gradient(135deg, #6d5df6 0%, #4f8df7 100%);
+    --ink: #20233a;
+    --ink2: #6b7186;
+    --line: #e8eaf6;
+    --ok: #22a06b;
+    --err: #e05260;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: "Microsoft YaHei", "PingFang SC", -apple-system, sans-serif;
+    background: linear-gradient(160deg, #f8f8ff 0%, #eef0fe 45%, #eaf2ff 100%);
+    min-height: 100vh; color: var(--ink); padding: 14px;
+  }
+  .wrap { max-width: 640px; margin: 0 auto; }
+  .head { display: flex; align-items: center; gap: 10px; margin: 6px 0 14px; }
+  .head .logo { width: 38px; height: 38px; border-radius: 11px; background: var(--grad); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
+  .head h1 { font-size: 19px; font-weight: 900; }
+  .head .sub { font-size: 12px; color: var(--ink2); font-weight: 400; margin-top: 2px; }
+
+  .card { background: #fff; border-radius: 16px; box-shadow: 0 10px 30px rgba(78,84,200,.10); border: 1px solid var(--line); padding: 14px; margin-top: 12px; }
+  .card h2 { font-size: 14px; color: var(--ink2); font-weight: 700; margin-bottom: 10px; }
+  .card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .card-head h2 { margin-bottom: 0; flex-shrink: 0; }
+  .search-inline { display: flex; align-items: center; gap: 6px; margin-left: auto; flex-shrink: 0; }
+  .search-inline .sm-btn { padding: 7px 10px; font-size: 13px; flex-shrink: 0; }
+
+  .big-btn {
+    display: block; width: 100%; padding: 18px 0; border: 0; border-radius: 14px;
+    font-size: 18px; font-weight: 800; cursor: pointer; color: #fff; background: var(--grad);
+    box-shadow: 0 8px 20px rgba(91,92,240,.28); transition: transform .12s, opacity .12s;
+  }
+  .big-btn:active { transform: scale(.97); }
+  .big-btn.disabled { background: #c9ccdd; box-shadow: none; pointer-events: none; }
+
+  .empty-box { text-align: center; padding: 34px 0; color: #9aa0b4; font-size: 15px; }
+
+  .kv { display: flex; padding: 9px 2px; border-bottom: 1px dashed var(--line); font-size: 14px; gap: 10px; }
+  .kv:last-child { border-bottom: 0; }
+  .kv .k { color: var(--ink2); width: 88px; flex-shrink: 0; }
+  .kv .v { flex: 1; word-break: break-all; }
+  .kv .v.copy { cursor: pointer; color: var(--accent); border-bottom: 1px dashed rgba(109,93,246,.45); }
+  .kv .v.copy:active { opacity: .6; }
+  .kv .v a { color: var(--accent); text-decoration: none; }
+  .kv .copy { color: var(--accent); font-size: 12px; cursor: pointer; flex-shrink: 0; }
+
+  /* 下单地址：一行三格均分，只显示标签，点一下复制（内容不展示） */
+  .addr-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0 2px; }
+  .addr-btn { padding: 11px 4px; border: 1px solid var(--line); border-radius: 10px; background: #fbfbfe; color: var(--accent); font-size: 14px; font-weight: 800; text-align: center; white-space: nowrap; cursor: pointer; transition: background .12s; }
+  .addr-btn:active { background: #eef0fe; }
+  .addr-btn.empty { color: #c9ccdd; border-color: #eef0f6; cursor: default; }
+
+  .field { margin: 10px 0; }
+  .field label { display: block; font-size: 13px; color: var(--ink2); margin-bottom: 6px; font-weight: 700; }
+  select, input[type=text], input[type=password], textarea {
+    width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 11px;
+    font-size: 15px; color: var(--ink); background: #fbfbfe; outline: none;
+  }
+  select:focus, input:focus, textarea:focus { border-color: var(--accent); }
+
+  /* 行内小输入框：账号搜索 / 抖音号补录（放在通用 input 规则之后才能生效） */
+  .search-inline input { width: 130px; flex: 0 0 130px; padding: 7px 10px; font-size: 13px; border-radius: 10px; }
+  input.douyin-input { width: 132px; flex-shrink: 0; padding: 7px 10px; font-size: 13px; border-radius: 9px; }
+  .douyin-wrap { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .sm-mini { padding: 7px 10px; font-size: 13px; }
+
+  .row { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
+  .row input { flex: 1; }
+  .row .tag { font-size: 11px; font-weight: 800; padding: 5px 8px; border-radius: 8px; white-space: nowrap; }
+  .tag.followed { background: #e3f7ec; color: var(--ok); }
+  .tag.direct { background: #fdecee; color: var(--err); }
+  .tag.wait { background: #eef0fe; color: var(--ink2); }
+  .tag.mall { background: #fff4e5; color: #b26a00; }
+  .row .status-sel { width: 92px; flex-shrink: 0; padding: 8px 6px; font-size: 12px; border-radius: 8px; }
+  .prod-input { width: 100%; margin: -2px 0 8px; padding: 8px 10px; font-size: 13px; border-radius: 9px; }
+  .prod-line { display: flex; gap: 8px; margin: -2px 0 8px; }
+  .prod-line .prod-input { margin: 0; flex: 1; min-width: 0; }
+  .price-input { width: 110px; flex: 0 0 110px; padding: 8px 10px; font-size: 13px; border-radius: 9px; }
+  .mini { width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--line); background: #fff; color: var(--ink2); font-size: 20px; cursor: pointer; flex-shrink: 0; }
+  .mini:disabled { color: #c9ccdd; }
+
+  .sm-btn {
+    display: inline-block; padding: 8px 18px; border: 0; border-radius: 10px; font-size: 14px;
+    font-weight: 700; cursor: pointer; color: #fff; background: var(--grad);
+    box-shadow: 0 6px 16px rgba(91,92,240,.24);
+  }
+  .sm-btn:disabled { background: #c9ccdd; box-shadow: none; }
+  .ghost { background: #fff; color: var(--ink2); border: 1px solid var(--line); box-shadow: none; }
+
+  .imgs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .imgs img { width: 64px; height: 64px; object-fit: cover; border-radius: 9px; border: 1px solid var(--line); }
+
+  .order-list { margin-top: 6px; }
+  .order-item { display: flex; justify-content: space-between; gap: 10px; padding: 10px 2px; border-bottom: 1px dashed var(--line); font-size: 13px; }
+  .order-item:last-child { border-bottom: 0; }
+  .order-item .no { font-weight: 700; word-break: break-all; }
+  .order-item .sub { color: var(--ink2); font-size: 12px; margin-top: 2px; }
+
+  .hint { margin-top: 14px; font-size: 12px; color: #9aa0b4; line-height: 1.7; }
+
+  .toast { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); background: #30334d; color: #fff; padding: 12px 22px; border-radius: 12px; font-size: 14px; z-index: 999; opacity: 0; pointer-events: none; transition: opacity .2s; max-width: 88vw; text-align: center; }
+  .toast.show { opacity: 1; }
+  .toast.ok { background: var(--ok); }
+  .toast.err { background: var(--err); }
+
+  .modal { position: fixed; inset: 0; background: rgba(20,22,40,.5); display: none; align-items: center; justify-content: center; z-index: 1000; padding: 20px; }
+  .modal.show { display: flex; }
+  .modal .box { background: #fff; border-radius: 16px; padding: 16px; width: 100%; max-width: 520px; max-height: 80vh; overflow: auto; }
+  .modal h3 { font-size: 15px; margin-bottom: 10px; }
+  .modal pre { white-space: pre-wrap; word-break: break-all; font-size: 12px; color: var(--ink2); background: #f7f8fc; padding: 12px; border-radius: 10px; max-height: 46vh; overflow: auto; }
+  .modal .close { margin-top: 12px; width: 100%; }
+
+  /* 提交确认弹窗 */
+  .confirm-box h3 { font-size: 17px; margin-bottom: 12px; }
+  .confirm-summary { font-size: 14px; color: var(--ink); line-height: 1.9; }
+  .confirm-summary .n { font-weight: 900; font-size: 17px; color: var(--accent); }
+  .confirm-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+  .cf-btn { padding: 15px 0; border: 0; border-radius: 13px; font-size: 17px; font-weight: 900; cursor: pointer; color: #fff; transition: transform .12s; }
+  .cf-btn:active { transform: scale(.97); }
+  .cf-btn.no { background: #e05260; box-shadow: 0 8px 20px rgba(224,82,96,.32); }
+  .cf-btn.yes { background: var(--grad); box-shadow: 0 8px 20px rgba(91,92,240,.28); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="zzz-nav"></div>
+  <script src="/zzz/nav.js"></script>
+
+  <div id="app" style="margin-top:6px;"><div class="empty-box">加载中…</div></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="modal" id="modal">
+  <div class="box">
+    <h3 id="modalTitle">验证码链接</h3>
+    <pre id="modalBody"></pre>
+    <button class="sm-btn ghost close" onclick="closeModal()">关闭</button>
+  </div>
+</div>
+
+<div class="modal" id="confirmModal">
+  <div class="box confirm-box">
+    <h3>是否提交？</h3>
+    <div class="confirm-summary" id="confirmBody"></div>
+    <div class="confirm-actions">
+      <button class="cf-btn no" onclick="closeConfirm(false)">否</button>
+      <button class="cf-btn yes" onclick="closeConfirm(true)">是</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const segs = location.pathname.split('/').filter(Boolean);
+const ROOM = (segs.length >= 2 && segs[1] === 'zzz') ? decodeURIComponent(segs[0]) : null;
+const API = ROOM ? '/' + encodeURIComponent(ROOM) + '/api/zzz' : '/api/zzz';
+const TN = API + '/take-number';
+
+let state = null;        // current 返回的 data
+let choice = null;       // 可用性本地选择：'1' 可用 / '0' 不可用
+let rows = [];           // 订单行 [{no, followed, market, product, statusChoice}]
+let images = [];         // 已上传截图 url
+let payerChoice = 'default'; // 付款人：default=默认 / self=下单员（进入核对页后表单已移除，需本地留存）
+let savedResult = null;  // 真正保存成功后的回显
+let stage = 'edit';      // 步骤：edit 录入 → review 核对 → confirm 二次确认 → saved 已保存
+let busy = false;        // 保存请求进行中，防重复点击
+let acctKey = '';        // 账号搜索关键字（至少 6 位）
+let acctResults = null;  // 账号搜索结果；null = 未搜索
+let douyinNo = '';       // 账号缺抖音号时的补录值
+
+function toast(msg, cls) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (cls ? ' ' + cls : '');
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.className = 'toast', 2400);
+}
+
+async function api(path, method, body) {
+  const opts = { method: method || 'GET', headers: {} };
+  if (body !== undefined) {
+    opts.headers['Content-Type'] = 'application/json';
+    opts.body = JSON.stringify(body);
+  }
+  const r = await fetch(TN + path, opts);
+  return r.json();
+}
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function statusTagClass(s) {
+  if (s === '已跟单') return 'followed';
+  if (s === '商城下单') return 'mall';
+  return 'direct';
+}
+
+async function load() {
+  try {
+    const d = await api('/current');
+    if (!d.ok) { renderError(d.msg || '加载失败'); return; }
+    state = d.data;
+    stage = 'edit';
+    savedResult = null;
+    acctKey = '';
+    acctResults = null;
+    douyinNo = (state && state.account && state.account.douyinNo) ? String(state.account.douyinNo) : '';
+    // 载入后重置本地交互，但保留已上传截图
+    if (state.phase === 'pending') { choice = state.account.available || null; rows = []; }
+    render();
+  } catch (e) {
+    renderError('加载失败：' + e.message);
+  }
+}
+
+function renderError(msg) {
+  document.getElementById('app').innerHTML = '<div class="empty-box">' + esc(msg) + '</div>';
+}
+
+function render() {
+  const app = document.getElementById('app');
+  if (stage === 'review') return renderReview(app);
+  if (stage === 'saved') return renderSaved(app);
+  if (!state || state.phase === 'none') return renderNone(app);
+  if (state.phase === 'pending') return renderPending(app);
+  return renderDone(app);
+}
+
+// 状态 A：未取号
+function renderNone(app) {
+  app.innerHTML =
+    '<div class="card"><div class="empty-box">还没有号码，点下方按钮取一个</div>' +
+    '<button class="big-btn" onclick="doTake()">🎫 取号</button></div>' +
+    '<div class="card"><div class="card-head"><h2>搜索账号</h2>' + searchRowHtml() + '</div>' +
+    (acctResults !== null ? acctResultsHtml()
+      : '<div class="hint">输入至少 6 位关键字（抖音号 / 手机号 / 邮箱号）模糊搜索空闲账号，点「使用」直接取该号</div>') +
+    '</div>';
+}
+
+// 账号搜索行（与标题同一行：模糊匹配 lcms_account 空闲账号，关键字至少 6 位）
+function searchRowHtml() {
+  return '<span class="search-inline">' +
+    '<input type="text" id="acctKey" maxlength="64" placeholder="搜索（≥6 位）" ' +
+    'value="' + esc(acctKey) + '" oninput="acctKey=this.value" ' +
+    'onkeydown="if(event.keyCode===13){event.preventDefault();searchAccounts();}">' +
+    '<button class="sm-btn" onclick="searchAccounts()">搜索</button>' +
+    '</span>';
+}
+
+function acctResultsHtml() {
+  if (!acctResults || !acctResults.length) {
+    return '<div class="empty-box" style="padding:16px 0;font-size:13px;">没有匹配的空闲账号</div>';
+  }
+  return '<div class="order-list" style="margin-bottom:10px;">' + acctResults.map(r => {
+    const title = r.email || r.douyinNo || r.phone || ('ID ' + r.id);
+    const sub = [r.douyinNo, r.phone, r.accountNo, r.loginMethod]
+      .filter(x => x != null && String(x).trim()).map(x => esc(x)).join(' · ');
+    return '<div class="order-item"><div style="flex:1;min-width:0;">' +
+      '<div class="no">' + esc(title) + '</div>' +
+      (sub ? '<div class="sub">' + sub + '</div>' : '') + '</div>' +
+      '<button class="sm-btn" style="flex-shrink:0;" onclick="useAccount(' + r.id + ')">使用</button></div>';
+  }).join('') + '</div>';
+}
+
+async function searchAccounts() {
+  const key = String(acctKey || '').trim();
+  if (key.length < 6) { toast('搜索关键字至少 6 位', 'err'); return; }
+  try {
+    const d = await api('/account/search?keyword=' + encodeURIComponent(key));
+    if (!d.ok) { toast(d.msg || '搜索失败', 'err'); return; }
+    acctResults = Array.isArray(d.data) ? d.data : [];
+    render();
+    if (!acctResults.length) toast('没有匹配的空闲账号', 'err');
+  } catch (e) { toast('搜索失败：' + e.message, 'err'); }
+}
+
+async function useAccount(id) {
+  try {
+    const d = await api('/account/use', 'POST', { id });
+    if (!d.ok) { toast(d.msg || '使用失败', 'err'); return; }
+    acctKey = '';
+    acctResults = null;
+    toast('已使用该账号', 'ok');
+    await load();
+    window.scrollTo(0, 0);
+  } catch (e) { toast('使用失败：' + e.message, 'err'); }
+}
+
+// 账号卡片（只显示有效字段：除去空白后 >4 个字符；抖音号/手机号/邮箱号/密码 点一下可复制）
+// 外层带 id="acctCard"：补录抖音号后只重画这一块，避免整页刷新冲掉下方已填内容
+function accountCard(a) {
+  let html = '<div class="card" id="acctCard"><div class="card-head"><h2>账号信息</h2>' + searchRowHtml() + '</div>';
+  if (acctResults !== null) html += acctResultsHtml();
+  const needDouyin = douyinLen(a.douyinNo) === 0;
+  // 抖音号：有值就是普通字段（可复制）；为空则在「账号编号」右侧显示必填输入框
+  if (!needDouyin) {
+    html += '<div class="kv"><span class="k">抖音号</span>' +
+      '<span class="v copy" onclick="copyVal(this)">' + esc(a.douyinNo) + '</span></div>';
+  }
+  [['手机号', a.phone], ['邮箱号', a.email]].forEach(([k, v]) => {
+    if (valid(v)) {
+      html += '<div class="kv"><span class="k">' + k + '</span>' +
+        '<span class="v copy" onclick="copyVal(this)">' + esc(v) + '</span></div>';
+    }
+  });
+  // 顺序约定：抖音号 → 手机号 → 邮箱号 → 密码 → 验证码链接 → 账号登陆方式（倒数第二）→ 账号编号（最后）
+  if (valid(a.password)) {
+    html += '<div class="kv"><span class="k">密码</span>' +
+      '<span class="v copy" onclick="copyVal(this)">' + esc(a.password) + '</span></div>';
+  }
+  if (valid(a.verifyLink)) {
+    html += '<div class="kv"><span class="k">验证码链接</span><span class="v">' +
+      '<button class="sm-btn" onclick="verifyLink()">获取验证码</button>' +
+      '<button class="sm-btn ghost" style="margin-left:8px" onclick="copyVerifyLink()">复制链接</button></span></div>';
+  }
+  if (valid(a.loginMethod)) {
+    html += '<div class="kv"><span class="k">账号登陆方式</span><span class="v">' + esc(a.loginMethod) + '</span></div>';
+  }
+  if (a.accountNo) {
+    html += '<div class="kv"><span class="k">账号编号</span><span class="v">' + esc(a.accountNo) + '</span>' +
+      (needDouyin ? douyinInputHtml() : '') + '</div>';
+  } else if (needDouyin) {
+    html += '<div class="kv"><span class="k">抖音号</span><span class="v">' + douyinInputHtml() + '</span></div>';
+  }
+  // 账号编号下面固定一行三个下单地址（取号时生成并绑到账号，之后刷新/切回都不变；换号则用新号的地址）
+  html += addrRowHtml(a);
+  html += '</div>';
+  return html;
+}
+
+// 下单地址的三个标签（顺序：随机 / 附近 / 小区，与 addrList 一致）
+const ADDR_LABELS = ['随机地址', '附近地址', '小区地址'];
+
+// 下单地址：一行三格均分，只显示标签，点一下复制该格完整地址（内容不展示）
+function addrRowHtml(a) {
+  const list = addrList(a);
+  return '<div class="addr-row">' + ADDR_LABELS.map((t, i) =>
+    '<div class="addr-btn' + (list[i] ? '' : ' empty') + '" onclick="copyAddr(' + i + ')">' + t + '</div>'
+  ).join('') + '</div>';
+}
+
+// [随机地址, 附近地址, 小区地址]：优先用后端分段字段，没有则按 |||| 拆 orderAddress
+function addrList(a) {
+  const o = a || {};
+  const parts = splitAddress(o.orderAddress);
+  return [
+    String(o.addrRandom || parts.random || ''),
+    String(o.addrNearby || parts.nearby || ''),
+    String(o.addrCommunity || parts.community || '')
+  ];
+}
+
+// 点地址格 → 复制到剪贴板（与「复制链接」同一套 copyText；内容不展示，只提示复制了哪个）
+function copyAddr(i) {
+  const text = addrList(state && state.account)[i] || '';
+  if (!text) return;
+  if (copyText(text)) toast('已复制' + ADDR_LABELS[i], 'ok');
+  else toast('复制失败，请长按手动复制', 'err');
+}
+
+// 兼容：没有分段字段时按 |||| 拆 orderAddress
+function splitAddress(text) {
+  const s = String(text == null ? '' : text);
+  if (!s) return { random: '', nearby: '', community: '' };
+  const p = s.split('||||');
+  return {
+    random: (p[0] || '').trim(),
+    nearby: (p[1] || '').trim(),
+    community: (p[2] || '').trim()
+  };
+}
+
+// 抖音号补录：输入框 + 保存（填完立即写库，之后该行变回普通可复制字段）
+function douyinInputHtml() {
+  return '<span class="douyin-wrap">' +
+    '<input class="douyin-input" type="text" maxlength="64" placeholder="抖音号（必填 >6 位）" ' +
+    'value="' + esc(douyinNo) + '" oninput="douyinNo=this.value" ' +
+    'onkeydown="if(event.keyCode===13){event.preventDefault();saveDouyinNo();}">' +
+    '<button class="sm-btn sm-mini" onclick="saveDouyinNo()">保存</button>' +
+    '</span>';
+}
+
+// 抖音号有效长度（去空白）
+function douyinLen(v) {
+  return String(v == null ? '' : v).replace(/\s+/g, '').length;
+}
+
+// 当前账号是否缺抖音号（为空需补录）
+function needDouyinInput() {
+  return !!(state && state.account && douyinLen(state.account.douyinNo) === 0);
+}
+
+function checkDouyinNo() {
+  if (!needDouyinInput()) return true;
+  const v = String(douyinNo || '').trim();
+  if (!v) { toast('该账号没有抖音号，请先填写抖音号', 'err'); return false; }
+  if (douyinLen(v) <= 6) { toast('抖音号需大于 6 位', 'err'); return false; }
+  return true;
+}
+
+// 立即保存抖音号
+async function saveDouyinNo() {
+  const v = String(douyinNo || '').trim();
+  if (!v) { toast('请输入抖音号', 'err'); return; }
+  if (douyinLen(v) <= 6) { toast('抖音号需大于 6 位', 'err'); return; }
+  try {
+    const d = await api('/douyin-no', 'POST', { douyinNo: v });
+    if (!d.ok) { toast(d.msg || '保存失败', 'err'); return; }
+    // 只重画账号信息卡片，不调 load()：否则 rows / choice / 付款人 / 不可用原因等本地编辑态会被清空
+    if (state && state.account) state.account.douyinNo = v;
+    douyinNo = v;
+    const box = document.getElementById('acctCard');
+    if (box) box.outerHTML = accountCard(state.account);
+    else render();
+    toast('抖音号已保存', 'ok');
+  } catch (e) { toast('保存失败：' + e.message, 'err'); }
+}
+
+// 点一下复制
+function copyVal(el) {
+  const text = el ? el.textContent : '';
+  if (!text) return;
+  if (copyText(text)) toast('已复制', 'ok');
+  else toast('复制失败，请长按手动复制', 'err');
+}
+
+function copyText(text) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch (_) {}
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    return true;
+  } catch (_) { return false; }
+}
+
+// 有效字段判定：去除空白等字符后超过 4 个字符才算有效
+function valid(s) {
+  return String(s == null ? '' : s).replace(/\s+/g, '').length > 4;
+}
+
+// 状态 B/C/D：已取号，待判定
+function renderPending(app) {
+  const a = state.account;
+  let html = accountCard(a);
+
+  html += '<div class="card"><h2>是否可用</h2>' +
+    '<div class="field"><select id="availSel" onchange="onChoice(this.value)">' +
+    '<option value="">请选择</option>' +
+    '<option value="1"' + (choice === '1' ? ' selected' : '') + '>可用</option>' +
+    '<option value="0"' + (choice === '0' ? ' selected' : '') + '>不可用</option>' +
+    '</select></div>';
+
+  if (choice === '0') {
+    html += renderUnavailable();
+  } else if (choice === '1') {
+    html += renderAvailable();
+  } else {
+    html += '<button class="big-btn disabled" style="margin-top:8px;">🎫 取号</button>';
+  }
+  html += '</div>';
+  app.innerHTML = html;
+}
+
+function renderUnavailable() {
+  return '<div class="field"><label>不可用原因（必填）</label>' +
+    '<textarea id="reason" rows="2" placeholder="请填写不可用原因"></textarea></div>' +
+    '<div class="field"><label>截图（最多 5 张，可不传）</label>' +
+    '<input type="file" accept="image/*" multiple onchange="onUpload(this)">' +
+    '<div class="imgs" id="imgBox"></div></div>' +
+    '<button class="sm-btn" style="width:100%;" onclick="submitUnavailable()">提交</button>';
+}
+
+function renderAvailable() {
+  let html = '<div class="field"><label>下单员名字</label>' +
+    '<input type="text" value="' + esc(ROOM || '') + '" disabled></div>' +
+    '<div class="field"><label>付款人</label><select id="payerSel" onchange="payerChoice = this.value">' +
+    '<option value="default"' + (payerChoice === 'self' ? '' : ' selected') + '>默认</option>' +
+    '<option value="self"' + (payerChoice === 'self' ? ' selected' : '') + '>下单员</option>' +
+    '</select></div>';
+
+  html += '<div class="field"><label>订单号</label><div id="rowsBox">';
+  if (rows.length === 0) rows.push({ no: '' });
+  rows.forEach((r, i) => {
+    html += orderRowHtml(i, r);
+  });
+  html += '</div></div>';
+  html += '<button class="sm-btn" style="width:100%;margin-top:6px;" onclick="toReview()">保存</button>';
+  return html;
+}
+
+function orderRowHtml(i, r) {
+  const canAdd = (r.no || '').trim().length >= 10;
+  let statusHtml;
+  if (r.followed === true) {
+    statusHtml = '<span class="tag followed">已跟单</span>';
+  } else if (r.followed === false) {
+    statusHtml = '<select class="status-sel" onchange="onStatusChoice(' + i + ', this.value)">' +
+      '<option value="直下商品"' + (r.statusChoice !== '商城下单' ? ' selected' : '') + '>直下商品</option>' +
+      '<option value="商城下单"' + (r.statusChoice === '商城下单' ? ' selected' : '') + '>商城下单</option>' +
+      '</select>';
+  } else {
+    statusHtml = '<span class="tag wait">待报单</span>';
+  }
+  let html = '<div class="row">' +
+    '<input type="text" inputmode="numeric" maxlength="21" placeholder="抖音订单号（≥10位）" value="' + esc(r.no) + '" oninput="onRowInput(' + i + ', this.value)">' +
+    statusHtml +
+    '<button class="mini" onclick="addRow(' + i + ')"' + (canAdd ? '' : ' disabled') + '>＋</button>' +
+    '<button class="mini" onclick="delRow(' + i + ')"' + (rows.length <= 1 ? ' disabled' : '') + '>－</button>' +
+    '</div>';
+  if (r.followed === false) {
+    html += '<div class="prod-line">' +
+      '<input class="prod-input" type="text" placeholder="产品" value="' + esc(r.product || '') + '" oninput="onProductInput(' + i + ', this.value)">' +
+      '<input class="price-input" type="text" inputmode="decimal" placeholder="价格（选填）" value="' + esc(r.price || '') + '" oninput="onPriceInput(' + i + ', this.value)">' +
+      '</div>';
+  } else if (r.product) {
+    html += '<div style="font-size:11px;color:var(--ink2);margin:-4px 0 6px 4px;">' + esc(r.product) + '</div>';
+  }
+  return html;
+}
+
+function onChoice(v) {
+  choice = v;
+  if (v === '1' && rows.length === 0) rows.push({ no: '' });
+  render();
+}
+
+function onRowInput(i, v) {
+  rows[i].no = v;
+  // 改号码后重置报单标记
+  if (rows[i].followed !== undefined) { rows[i].followed = undefined; rows[i].product = ''; rows[i].statusChoice = ''; rows[i].price = ''; }
+  // 实时更新本行 + 按钮可用状态（≥10 位才可新增）与标签
+  const row = document.querySelectorAll('#rowsBox .row')[i];
+  if (row) {
+    const addBtn = row.querySelector('.mini');
+    if (addBtn) addBtn.disabled = v.trim().length < 10;
+    const tag = row.querySelector('.tag');
+    if (tag) { tag.textContent = '待报单'; tag.className = 'tag wait'; }
+  }
+}
+
+function onStatusChoice(i, v) {
+  rows[i].statusChoice = v;
+}
+
+function onProductInput(i, v) {
+  rows[i].product = v;
+}
+
+// 价格（选填，直下商品/商城下单行）：写入 lcms_order.pay_amount，用于算利润
+function onPriceInput(i, v) {
+  rows[i].price = v;
+}
+
+function addRow(i) {
+  const no = rows[i].no.trim();
+  if (no.length < 10) { toast('订单号至少 10 位才能新增', 'err'); return; }
+  doPreview(i, no).then(() => {
+    rows.push({ no: '' });
+    render();
+  }).catch(() => {});
+}
+
+function delRow(i) {
+  if (rows.length <= 1) return;
+  rows.splice(i, 1);
+  render();
+}
+
+async function previewOne(i, no) {
+  const d = await api('/preview', 'POST', { orderNo: no });
+  if (!d.ok) throw new Error(d.msg || '报单失败');
+  rows[i].followed = d.data.followed;
+  rows[i].market = d.data.market;
+  if (d.data.followed) {
+    rows[i].product = d.data.productName || '';
+    rows[i].statusChoice = '';
+  } else if (!rows[i].statusChoice) {
+    rows[i].statusChoice = '直下商品';
+  }
+  return d.data;
+}
+
+async function doPreview(i, no) {
+  try {
+    const data = await previewOne(i, no);
+    render();
+    toast(data.followed ? '已跟单' : '跟单失败', data.followed ? 'ok' : 'err');
+    return data;
+  } catch (e) {
+    toast(e.message || '报单失败', 'err');
+    throw e;
+  }
+}
+
+async function submitUnavailable() {
+  const reason = document.getElementById('reason').value.trim();
+  if (!reason) { toast('请填写不可用原因', 'err'); return; }
+  if (!checkDouyinNo()) return;
+  try {
+    const d = await api('/unavailable', 'POST', { reason, images, douyinNo });
+    if (!d.ok) { toast(d.msg || '提交失败', 'err'); return; }
+    toast('已提交', 'ok');
+    await load();
+  } catch (e) { toast('提交失败：' + e.message, 'err'); }
+}
+
+// ==================== 多步保存：录入 → 核对 → 确认 → 落库 ====================
+
+function pickedRows() {
+  return rows.filter(r => (r.no || '').trim());
+}
+
+// 步骤 1 → 2：只做校验 + 报单预查，**不写数据库**
+async function toReview() {
+  const items = rows.map((r, i) => ({ r, i })).filter(x => (x.r.no || '').trim());
+  if (!items.length) { toast('请至少填写一个订单号', 'err'); return; }
+  if (!checkDouyinNo()) return;
+  const payerSel = document.getElementById('payerSel');
+  if (payerSel) payerChoice = payerSel.value || 'default';
+  try {
+    // 先确保每一行都预览过（未预览的补一次），否则无法判断是否跟单失败
+    for (const { r, i } of items) {
+      if (r.followed === undefined) {
+        await previewOne(i, r.no.trim());
+      }
+    }
+    const failed = items.filter(x => x.r.followed === false);
+    for (const { r } of failed) {
+      if (!r.statusChoice) r.statusChoice = '直下商品';
+      if (!(r.product || '').trim()) {
+        toast('请填写产品：' + r.no.trim(), 'err');
+        render();
+        return;
+      }
+      const p = String(r.price || '').trim();
+      if (p && !/^\d+(\.\d{1,2})?$/.test(p)) {
+        toast('价格填写有误（最多两位小数）：' + r.no.trim(), 'err');
+        render();
+        return;
+      }
+    }
+    stage = 'review';
+    render();
+    window.scrollTo(0, 0);
+  } catch (e) {
+    toast(e.message || '报单失败', 'err');
+    render();
+  }
+}
+
+// 步骤 2 → 3：弹窗二次确认（不动数据库）
+function askSubmit() {
+  const items = pickedRows();
+  if (!items.length) { toast('请至少填写一个订单号', 'err'); return; }
+  const followed = items.filter(r => r.followed).length;
+  document.getElementById('confirmBody').innerHTML =
+    '<div>本次共 <span class="n">' + items.length + '</span> 单：已跟单 <span class="n">' + followed +
+    '</span> 单，未跟单 <span class="n">' + (items.length - followed) + '</span> 单</div>';
+  document.getElementById('confirmModal').classList.add('show');
+}
+
+function closeConfirm(yes) {
+  document.getElementById('confirmModal').classList.remove('show');
+  if (yes) confirmSave();
+}
+
+// 回到录入页：保留已预览结果，不清空填写内容
+function backToEdit() {
+  stage = 'edit';
+  choice = '1';
+  render();
+  window.scrollTo(0, 0);
+}
+
+// 步骤 3 → 4：真正的保存（唯一写库入口）
+async function confirmSave() {
+  if (busy) return;
+  if (!checkDouyinNo()) return;
+  const items = pickedRows();
+  if (!items.length) { stage = 'edit'; render(); toast('请至少填写一个订单号', 'err'); return; }
+  const orders = items.map(r => ({
+    orderNo: r.no.trim(),
+    status: r.followed ? '' : (r.statusChoice || '直下商品'),
+    product: r.followed ? '' : (r.product || '').trim(),
+    payAmount: r.followed ? '' : (r.price || '').trim()
+  }));
+  busy = true;
+  render();
+  try {
+    const d = await api('/save', 'POST', { payer: payerChoice || 'default', orders, douyinNo });
+    if (!d.ok) {
+      toast(d.msg || '保存失败', 'err');
+      // 保存时平台结果可能与预览不一致：重新预览，让跟单失败行出现选择框
+      if (String(d.msg || '').includes('跟单失败')) {
+        stage = 'edit';
+        try {
+          for (let i = 0; i < rows.length; i++) {
+            if ((rows[i].no || '').trim()) await previewOne(i, rows[i].no.trim());
+          }
+        } catch (_) {}
+      }
+      return;
+    }
+    const res = d.data;
+    toast('保存成功', 'ok');
+    // 成功保存后不要立即重置本地编辑态；否则 rows 会在 load() 中被清空，刚填的订单会丢失。
+    savedResult = res;
+    stage = 'saved';
+    render();
+    window.scrollTo(0, 0);
+  } catch (e) {
+    toast('保存失败：' + e.message, 'err');
+    if (String(e.message || '').includes('跟单失败')) {
+      stage = 'edit';
+      try {
+        for (let i = 0; i < rows.length; i++) {
+          if ((rows[i].no || '').trim()) await previewOne(i, rows[i].no.trim());
+        }
+      } catch (_) {}
+    }
+  } finally {
+    busy = false;
+    render();
+  }
+}
+
+// ==================== 各步骤页面 ====================
+
+// 订单列表（核对 / 已保存 共用）
+function ordersHtml(list) {
+  if (!list || !list.length) return '<div class="empty-box">无订单</div>';
+  return '<div class="order-list">' + list.map(o =>
+    '<div class="order-item"><div><div class="no">' + esc(o.orderNo) + '</div>' +
+    (o.product || o.price
+      ? '<div class="sub">' + esc(o.product || '') + (o.price ? ' · ¥' + esc(o.price) : '') + '</div>'
+      : '') + '</div>' +
+    '<span class="tag ' + statusTagClass(o.status) + '">' + esc(o.status) + '</span></div>'
+  ).join('') + '</div>';
+}
+
+// 步骤 2：核对页（只显示账号信息 + 待保存订单；是否可用 / 下单员 / 付款人 不再出现）
+function renderReview(app) {
+  const a = state.account;
+  const items = pickedRows().map(r => ({
+    orderNo: r.no.trim(),
+    product: r.product || '',
+    price: r.followed ? '' : (r.price || '').trim(),
+    status: r.followed ? '已跟单' : (r.statusChoice || '直下商品')
+  }));
+  let html = accountCard(a);
+  const btnStyle = busy ? 'width:100%;opacity:.6;pointer-events:none;' : 'width:100%;';
+  html += '<div class="card"><h2>核对订单（共 ' + items.length + ' 单）</h2>' +
+    ordersHtml(items) +
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px;">' +
+    '<button class="sm-btn ghost" style="width:100%;" onclick="backToEdit()">上一步</button>' +
+    '<button class="sm-btn" style="' + btnStyle + '" onclick="askSubmit()">' + (busy ? '提交中…' : '下一步') + '</button>' +
+    '</div></div>';
+  app.innerHTML = html;
+}
+
+// 步骤 3：已保存（账号信息 + 落库结果）
+function renderSaved(app) {
+  const a = state && state.account ? state.account : {};
+  const orders = (savedResult && savedResult.orders) || (state && state.orders) || [];
+  let html = accountCard(a);
+  html += '<div class="card"><h2>已保存（共 ' + orders.length + ' 单）</h2>' +
+    ordersHtml(orders) +
+    '<button class="big-btn" style="margin-top:14px;" onclick="doTake()">🎫 再取一个号</button></div>';
+  app.innerHTML = html;
+}
+
+async function doTake() {
+  try {
+    const d = await api('/take', 'POST');
+    if (!d.ok) { toast(d.msg || '取号失败', 'err'); return; }
+    toast('取号成功', 'ok');
+    await load();
+  } catch (e) { toast('取号失败：' + e.message, 'err'); }
+}
+
+// 状态 E：已判定（刷新页面时展示）
+function renderDone(app) {
+  const a = state.account;
+  let html = accountCard(a);
+  if (a.available === '0') {
+    html += '<div class="card"><h2>判定结果</h2>' +
+      '<div class="kv"><span class="k">是否可用</span><span class="v">❌ 不可用</span></div>' +
+      (a.unavailableReason ? '<div class="kv"><span class="k">原因</span><span class="v">' + esc(a.unavailableReason) + '</span></div>' : '') +
+      '</div>';
+  } else if ((state.orders || []).length) {
+    html += '<div class="card"><h2>已保存订单</h2>' + ordersHtml(state.orders) + '</div>';
+  }
+  html += '<div class="card"><button class="big-btn" onclick="doTake()">🎫 再取一个号</button></div>';
+  app.innerHTML = html;
+}
+
+// ==================== 截图 / 验证码 ====================
+
+async function onUpload(input) {
+  const files = input.files;
+  for (let i = 0; i < files.length; i++) {
+    if (images.length >= 5) { toast('最多 5 张截图', 'err'); break; }
+    const fd = new FormData();
+    fd.append('file', files[i]);
+    try {
+      const r = await fetch(TN + '/upload', { method: 'POST', body: fd });
+      const d = await r.json();
+      if (d.ok) { images.push(d.data.url); renderImgBox(); }
+      else toast(d.msg || '上传失败', 'err');
+    } catch (e) { toast('上传失败：' + e.message, 'err'); }
+  }
+  input.value = '';
+}
+
+function renderImgBox() {
+  const box = document.getElementById('imgBox');
+  if (box) box.innerHTML = images.map(u => '<img src="' + esc(u) + '">').join('');
+}
+
+function copyVerifyLink() {
+  const v = state.account.verifyLink;
+  if (v) {
+    navigator.clipboard && navigator.clipboard.writeText(v);
+    toast('链接已复制', 'ok');
+  }
+}
+
+async function verifyLink() {
+  const url = state.account.verifyLink;
+  openModal('请求中…');
+  try {
+    const r = await fetch(API + '/verify-link?url=' + encodeURIComponent(url));
+    const d = await r.json();
+    openModal(d.body || JSON.stringify(d));
+  } catch (e) {
+    openModal('请求失败：' + e.message + '\n可复制链接自行请求');
+  }
+}
+
+function openModal(text) {
+  document.getElementById('modalTitle').textContent = '验证码';
+  document.getElementById('modalBody').textContent = text;
+  document.getElementById('modal').classList.add('show');
+}
+
+function closeModal() {
+  document.getElementById('modal').classList.remove('show');
+}
+
+load();
+</script>
+</body>
+</html>

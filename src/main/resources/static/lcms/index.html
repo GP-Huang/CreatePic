@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>乐诚管理系统</title>
+<link rel="stylesheet" href="/lcms/style.css">
+</head>
+<body>
+<div id="nav"></div>
+<div class="wrap" style="padding-top:16px">
+  <div class="stats" id="stats"></div>
+  <div class="card" style="margin-top:14px">
+    <h2>📊 跟单状态分布</h2>
+    <div id="statusCounts"></div>
+  </div>
+  <div class="card">
+    <h2>🚀 快捷入口</h2>
+    <div class="form-grid" id="quickLinks"></div>
+  </div>
+</div>
+<script src="/lcms/common.js"></script>
+<script>
+renderNav('index');
+
+const links = [
+  { href: '/lcms/account.html', name: '账号管理', desc: '抖音账号 · 验证码链接 · 可用性' },
+  { href: '/lcms/wc.html', name: 'WC 账号', desc: '微信号 · 密钥 · 可用性' },
+  { href: '/lcms/order.html', name: '订单管理', desc: '下单 · 跟单 · 快递' },
+  { href: '/lcms/person.html', name: '人员管理', desc: '下单员 / 跟单员 / 库房 / 财务' },
+  { href: '/lcms/status.html', name: '状态管理', desc: '已跟单 / 直下商品 / 商城下单 / 被退款' }
+];
+
+document.getElementById('quickLinks').innerHTML = links.map(l =>
+  '<a class="stat" href="' + l.href + '" style="text-decoration:none;display:block">' +
+  '<div class="num" style="font-size:17px">' + esc(l.name) + '</div>' +
+  '<div class="lbl">' + esc(l.desc) + '</div></a>'
+).join('');
+
+async function load() {
+  try {
+    const r = await apiGet(API_BASE + '/summary');
+    if (!r.ok) { toast(r.msg || '加载失败', false); return; }
+    const d = r.data;
+    document.getElementById('stats').innerHTML =
+      statBox(d.accountCount, '账号数', '/lcms/account.html') +
+      statBox(d.orderCount, '订单数', '/lcms/order.html') +
+      statBox(d.todayOrderCount, '今日订单', '/lcms/order.html') +
+      statBox(d.personCount, '人员数', '/lcms/person.html');
+    const counts = d.statusCounts || [];
+    document.getElementById('statusCounts').innerHTML = counts.length
+      ? '<div class="stat-status">' + counts.map(c =>
+          '<span class="badge ' + statusColor(c.name) + '">' + esc(c.name) + '：' + c.count + '</span>'
+        ).join('') + '</div>'
+      : '<div class="empty">暂无数据</div>';
+  } catch (e) {
+    toast('加载失败：' + e.message, false);
+  }
+}
+
+function statBox(num, label, href) {
+  return '<a class="stat" href="' + href + '" style="text-decoration:none;display:block">' +
+    '<div class="num">' + num + '</div><div class="lbl">' + label + '</div></a>';
+}
+
+function statusColor(name) {
+  if (name === '已跟单') return 'ok';
+  if (name === '被退款') return 'err';
+  if (name === '直下商品') return 'warn';
+  if (name === '商城下单') return 'acc';
+  return 'muted';
+}
+
+load();
+</script>
+</body>
+</html>

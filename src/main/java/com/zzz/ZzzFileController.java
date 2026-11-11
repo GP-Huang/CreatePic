@@ -99,6 +99,24 @@ public class ZzzFileController {
         return new ModelAndView("forward:/zzz/file.html");
     }
 
+    /** 文件中转站是否可见（外层恒可见；房间按 showFile 开关） */
+    @GetMapping("/api/zzz/file-enabled")
+    public Map<String, Object> outerFileEnabled() {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("enabled", true);
+        return m;
+    }
+
+    @GetMapping("/{room}/api/zzz/file-enabled")
+    public Object roomFileEnabled(@PathVariable String room) {
+        if (!roomStore.exists(room)) {
+            return RoomStore.notFound(room);
+        }
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("enabled", roomStore.showFile(room));
+        return m;
+    }
+
     @PostMapping("/{room}/api/zzz/files")
     public synchronized Object roomUpload(@PathVariable String room, @RequestParam("file") MultipartFile file) throws Exception {
         if (!roomStore.exists(room)) {

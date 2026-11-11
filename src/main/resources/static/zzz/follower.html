@@ -1,0 +1,1114 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>跟单</title>
+<style>
+  :root {
+    --accent: #6d5df6;
+    --grad: linear-gradient(135deg, #6d5df6 0%, #4f8df7 100%);
+    --ink: #20233a;
+    --ink2: #6b7186;
+    --line: #e8eaf6;
+    --ok: #22a06b;
+    --err: #e05260;
+    --warn: #e08b1f;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: "Microsoft YaHei", "PingFang SC", -apple-system, sans-serif;
+    background: linear-gradient(160deg, #f8f8ff 0%, #eef0fe 45%, #eaf2ff 100%);
+    min-height: 100vh; color: var(--ink); padding: 14px;
+  }
+  .wrap { max-width: 640px; margin: 0 auto; }
+
+  .tabs { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+  .tab {
+    padding: 11px 2px; border: 1px solid var(--line); border-radius: 11px; background: #fff;
+    color: var(--ink2); font-size: 12.5px; font-weight: 700; cursor: pointer; font-family: inherit;
+  }
+  .tab.active { background: var(--grad); color: #fff; border-color: transparent; box-shadow: 0 6px 16px rgba(91,92,240,.22); }
+
+  .person-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .person-bar label { font-size: 13px; color: var(--ink2); font-weight: 700; flex-shrink: 0; }
+  .person-bar select { flex: 1; padding: 11px; border: 1px solid var(--line); border-radius: 11px; font-size: 15px; background: #fff; color: var(--ink); outline: none; }
+
+  .card { background: #fff; border-radius: 16px; box-shadow: 0 10px 30px rgba(78,84,200,.10); border: 1px solid var(--line); padding: 14px; margin-bottom: 14px; }
+  .empty { text-align: center; padding: 26px 0; color: #9aa0b4; font-size: 14px; line-height: 1.7; }
+
+  .order {
+    background: #f2f4fd; border: 1px solid #dee2f4; border-left: 3px solid var(--accent);
+    border-radius: 12px; padding: 12px 12px 10px; margin-bottom: 12px;
+  }
+  .order-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+  .order-no { font-size: 14px; font-weight: 800; word-break: break-all; color: var(--ink); }
+  .kv-product .v { font-weight: 700; color: var(--ink); }
+  .kv { display: flex; font-size: 13px; padding: 3px 0; gap: 8px; }
+  .kv .k { color: var(--ink2); width: 74px; flex-shrink: 0; }
+  .kv .v { flex: 1; word-break: break-all; }
+
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 7px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+  .badge.ok { background: #e6f7ef; color: var(--ok); }
+  .badge.err { background: #fdecec; color: var(--err); }
+  .badge.warn { background: #fff4e0; color: var(--warn); }
+  .badge.acc { background: #eeefff; color: var(--accent); }
+  .badge.muted { background: #eef0f5; color: var(--ink2); }
+
+  .btn { display: block; width: 100%; padding: 13px 0; border: 0; border-radius: 12px; font-size: 15px; font-weight: 800; cursor: pointer; color: #fff; background: var(--grad); font-family: inherit; box-shadow: 0 8px 20px rgba(91,92,240,.24); }
+  .btn:active { transform: scale(.98); }
+  .btn.ghost { background: #fff; color: var(--ink2); border: 1px solid var(--line); box-shadow: none; }
+  .btn.sm { padding: 9px 0; font-size: 13px; }
+  .btn-row { display: flex; gap: 8px; }
+  .btn-row .btn { flex: 1; }
+
+  .modal { position: fixed; inset: 0; background: rgba(28,30,50,.45); display: none; align-items: center; justify-content: center; padding: 18px; z-index: 200; }
+  .modal.show { display: flex; }
+  .modal-card { background: #fff; border-radius: 18px; padding: 18px; width: 100%; max-width: 460px; max-height: 86vh; overflow-y: auto; position: relative; }
+  .modal-card h3 { font-size: 17px; margin-bottom: 12px; padding-right: 30px; }
+  /* 关闭按钮固定右上角：只能点这里关（不再支持点遮罩关闭） */
+  .m-x { position: absolute; top: 6px; right: 8px; width: 32px; height: 32px; border: 0; background: transparent; color: #9aa0b4; font-size: 19px; line-height: 1; cursor: pointer; border-radius: 9px; font-family: inherit; }
+  .m-x:active { background: #f0f1f8; color: var(--ink); }
+  .field { margin-bottom: 12px; }
+  .field label { display: block; font-size: 13px; color: var(--ink2); font-weight: 700; margin-bottom: 6px; }
+  .field input { width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 11px; font-size: 15px; background: #fbfbfe; outline: none; }
+  .field input:focus { border-color: var(--accent); }
+  .field select { width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 11px; font-size: 15px; background: #fbfbfe; outline: none; }
+  /* 备注 + 图片 并排一行 */
+  .field-row { display: flex; gap: 10px; margin-bottom: 12px; }
+  .field-row > .field { flex: 1 1 0; min-width: 0; margin-bottom: 0; }
+  .field-row input[type=file] { width: 100%; font-size: 12px; padding: 8px; background: #fff; }
+  .field-row img { max-width: 100%; }
+  .acc-info { padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px dashed var(--line); }
+  .acc-info .kv:first-child .v b { color: var(--accent); }
+  .linkbtn { background: none; border: 0; color: var(--accent); font-size: 13px; font-weight: 700; cursor: pointer; padding: 0 2px; font-family: inherit; }
+  /* 可点即复制的字段（账号抖音号/手机号/邮箱/密码 + 订单号 + 快递单号 + 弹窗里的值）：虚线底提示可点 */
+  .acc-info .copy-field, .order .copy-field, .modal-card .copy-field { cursor: pointer; border-bottom: 1px dashed #c5c9e8; padding-bottom: 1px; transition: color .15s, border-color .15s; }
+  .acc-info .copy-field:hover, .order .copy-field:hover, .modal-card .copy-field:hover { color: var(--accent); border-bottom-color: var(--accent); }
+  .acc-info .copy-field:active, .order .copy-field:active, .modal-card .copy-field:active { opacity: .55; }
+  /* 与账号编号同一行、靠右的复制按钮 */
+  .kv .addr-copy { margin-left: auto; flex-shrink: 0; align-self: center; }
+  /* 账号编号行右侧的一组小按钮（手机号 / 详细地址 / 小区地址） */
+  .kv-tail { margin-left: auto; display: flex; gap: 8px; flex-shrink: 0; align-items: center; }
+  /* 弹窗里的下单地址文本块 */
+  .addr-box { background: #fbfbfe; border: 1px solid var(--line); border-radius: 10px; padding: 10px; font-size: 13px; line-height: 1.7; word-break: break-all; cursor: pointer; }
+  .addr-box:hover { border-color: var(--accent); color: var(--accent); }
+  .addr-box:active { opacity: .6; }
+  .hint { font-size: 12px; color: #9aa0b4; line-height: 1.7; margin-top: 6px; }
+
+  .toast { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); background: #30334d; color: #fff; padding: 12px 22px; border-radius: 12px; font-size: 14px; z-index: 999; opacity: 0; pointer-events: none; transition: opacity .2s; max-width: 88vw; text-align: center; }
+  .toast.show { opacity: 1; }
+  .toast.ok { background: var(--ok); }
+  .toast.err { background: var(--err); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="zzz-nav"></div>
+  <script src="/zzz/nav.js"></script>
+
+  <div class="tabs" id="tabs"></div>
+
+  <div class="person-bar" id="personBar" style="display:none">
+    <label>下单员</label>
+    <select id="personSel"></select>
+  </div>
+
+  <div id="app"><div class="card"><div class="empty">加载中…</div></div></div>
+</div>
+
+<div class="modal" id="editModal">
+  <div class="modal-card">
+    <button class="m-x" onclick="closeEdit()" aria-label="关闭">✕</button>
+    <h3 id="modalTitle">填写</h3>
+    <div id="modalBody"></div>
+    <div class="btn-row" style="margin-top:14px">
+      <button class="btn ghost" onclick="closeEdit()">取消</button>
+      <button class="btn" id="modalSaveBtn" onclick="saveEdit()">保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="verifyModal">
+  <div class="modal-card">
+    <button class="m-x" onclick="closeVerify()" aria-label="关闭">✕</button>
+    <h3>验证码</h3>
+    <pre id="verifyBody" style="white-space:pre-wrap;word-break:break-all;font-size:13px;line-height:1.7;max-height:60vh;overflow:auto;background:#fbfbfe;border:1px solid var(--line);border-radius:11px;padding:12px"></pre>
+    <div class="btn-row" style="margin-top:14px">
+      <button class="btn ghost" onclick="closeVerify()">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- 账号信息小窗：下单地址的手机号 / 详细地址（只读，值可点复制） -->
+<div class="modal" id="infoModal">
+  <div class="modal-card">
+    <button class="m-x" onclick="closeInfo()" aria-label="关闭">✕</button>
+    <h3 id="infoTitle">信息</h3>
+    <div id="infoBody"></div>
+    <div class="btn-row" style="margin-top:14px">
+      <button class="btn ghost" onclick="closeInfo()">关闭</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const segs = location.pathname.split('/').filter(Boolean);
+const ROOM = (segs.length >= 2 && segs[1] === 'zzz') ? decodeURIComponent(segs[0]) : null;
+const API = ROOM ? '/' + encodeURIComponent(ROOM) + '/api/zzz' : '/api/zzz';
+const F = API + '/follower';
+
+const TABS = [
+  { key: 'refund', label: '需退款' },
+  { key: 'address', label: '需改地址' },
+  { key: 'track', label: '需要跟踪' }
+];
+
+let tab = 'refund';
+let persons = [];
+let counts = { refund: 0, address: 0, track: 0 };
+let accounts = [];
+let accIdx = 0;
+let editing = null;
+/** 上次已弹过「快递单号可能不正确」的单号（同一个值再点一次保存就不再拦） */
+let expressWarnedNo = '';
+/** 修改单号弹窗用的同一提醒状态（与上面那个互不干扰） */
+let expressChangeWarnedNo = '';
+/** 上次已弹过「地址可能错误」的取件码（orderId|取件码），同单同码再点保存就不再拦 */
+let arrivedCodeWarned = '';
+let notFound = false;
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function toast(msg, cls) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (cls ? ' ' + cls : '');
+  clearTimeout(t._h);
+  t._h = setTimeout(() => { t.className = 'toast'; }, 2400);
+}
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  let d = null;
+  try { d = await r.json(); } catch (e) {}
+  if (!r.ok) {
+    const msg = (d && (d.error || d.msg)) || ('请求失败 (' + r.status + ')');
+    const err = new Error(msg);
+    err.status = r.status;
+    throw err;
+  }
+  return d || {};
+}
+
+function statusBadge(o) {
+  const name = o.status || '';
+  let cls = 'muted';
+  if (name === '已跟单') cls = 'ok';
+  else if (name === '被退款' || name === '被退货' || name === '商城跟单失败') cls = 'err';
+  else if (name === '直下商品') cls = 'warn';
+  else if (name === '商城下单') cls = 'acc';
+  return '<span class="badge ' + cls + '">' + esc(name || '未知状态') + '</span>';
+}
+
+/* ---------- Tab / 下单员 ---------- */
+function renderTabs() {
+  document.getElementById('tabs').innerHTML = TABS.map(t =>
+    '<button class="tab' + (t.key === tab ? ' active' : '') + '" data-tab="' + t.key + '">' +
+      t.label + ' (' + (counts[t.key] || 0) + ')</button>'
+  ).join('');
+  document.querySelectorAll('#tabs .tab').forEach(b => {
+    b.addEventListener('click', () => {
+      if (tab === b.dataset.tab) return;
+      tab = b.dataset.tab;
+      accIdx = 0;
+      renderTabs();
+      loadOrders();
+    });
+  });
+}
+
+function renderPersonBar() {
+  const bar = document.getElementById('personBar');
+  const sel = document.getElementById('personSel');
+  if (!persons.length) {
+    bar.style.display = 'none';
+    return;
+  }
+  bar.style.display = 'flex';
+  const cur = sel.value;
+  sel.innerHTML = persons.map(p =>
+    '<option value="' + p.id + '">' + esc(p.name) + (p.shortName ? '（' + esc(p.shortName) + '）' : '') + '</option>'
+  ).join('');
+  if (cur && persons.some(p => String(p.id) === cur)) {
+    sel.value = cur;
+  }
+}
+
+/* ---------- 数据加载 ---------- */
+async function loadSummary() {
+  try {
+    const d = await api(F + '/summary');
+    counts = d.counts || counts;
+    persons = d.persons || [];
+    renderTabs();
+    renderPersonBar();
+    if (!persons.length) {
+      document.getElementById('app').innerHTML =
+        '<div class="card"><div class="empty">还没有关联的下单员<br>请联系管理员在「人员管理」里把下单员关联到你</div></div>';
+      return;
+    }
+    await loadOrders();
+  } catch (e) {
+    notFound = e.status === 400;
+    document.getElementById('tabs').innerHTML = '';
+    document.getElementById('personBar').style.display = 'none';
+    document.getElementById('app').innerHTML =
+      '<div class="card"><div class="empty">' + esc(e.message) + '</div></div>';
+  }
+}
+
+async function loadOrders() {
+  const sel = document.getElementById('personSel');
+  const personId = sel.value;
+  if (!personId) return;
+  const app = document.getElementById('app');
+  app.innerHTML = '<div class="card"><div class="empty">加载中…</div></div>';
+  try {
+    const d = await api(F + '/orders?personId=' + encodeURIComponent(personId) + '&tab=' + tab);
+    accounts = d.accounts || [];
+    if (accIdx >= accounts.length) accIdx = Math.max(0, accounts.length - 1);
+    render();
+  } catch (e) {
+    app.innerHTML = '<div class="card"><div class="empty">' + esc(e.message) + '</div></div>';
+  }
+}
+
+/* ---------- 渲染 ---------- */
+function render() {
+  const app = document.getElementById('app');
+  if (!accounts.length) {
+    const emptyText = tab === 'track' ? '这个下单员当前没有需要跟踪的订单 🎉'
+      : '这个下单员当前没有待处理的订单 🎉';
+    app.innerHTML = '<div class="card"><div class="empty">' + emptyText + '</div></div>';
+    return;
+  }
+  const a = accounts[accIdx];
+  const orders = a.orders || [];
+  let html = '<div class="card">' +
+    '<div class="acc-info">' + accountInfoHtml(a) + '</div>';
+
+  orders.forEach((o, i) => {
+    html += orderBlock(o, i);
+  });
+
+  // 账号切换栏：始终显示，让「当前第几个 / 共几个」一目了然
+  const total = accounts.length;
+  html += '<div class="btn-row" style="margin-top:4px">' +
+    '<button class="btn ghost" onclick="moveAccount(-1)">‹ 上一个账号</button>' +
+    '<span style="align-self:center;font-size:12px;color:#8d93a8;white-space:nowrap">账号 ' +
+      (accIdx + 1) + ' / ' + total + '</span>' +
+    '<button class="btn ghost" onclick="moveAccount(1)">下一个账号 ›</button>' +
+    '</div>';
+  if (total === 1) {
+    html += '<div style="text-align:center;font-size:12px;color:#9aa0b4;margin-top:6px">' +
+      '该下单员当前只有 1 个待处理账号；要看别的下单员，请切换上方「下单员」下拉</div>';
+  }
+  html += '</div>';
+  app.innerHTML = html;
+
+  document.querySelectorAll('[data-copy]').forEach(b => {
+    b.addEventListener('click', () => copyText(b.dataset.copy));
+  });
+  document.querySelectorAll('[data-track]').forEach(b => {
+    b.addEventListener('click', () => openTrackSearch(b.dataset.track));
+  });
+  document.querySelectorAll('[data-verify]').forEach(b => {
+    b.addEventListener('click', fetchVerifyLink);
+  });
+}
+
+/** 账号登陆信息（与取号页展示一致，去掉空值；登陆方式放最后） */
+function accountInfoHtml(a) {
+  // 仅「需改地址」Tab：账号编号同一行右侧放「小区地址」按钮（每点一次取一条新的随机地址）
+  const showAddr = tab === 'address';
+  // 账号有下单地址（take_address）时，账号编号右侧额外给「手机号 / 详细地址」两个查看按钮
+  const hasTakeAddr = !!(a.takeAddress && String(a.takeAddress).trim() !== '');
+  // 这些字段点一下即复制到剪贴板（账号编号不参与，避免误点）
+  const COPY_LABELS = ['抖音号', '手机号', '邮箱', '密码'];
+  const rows = [
+    ['账号编号', a.accountNo],
+    ['抖音号', a.douyinNo],
+    ['手机号', a.phone],
+    ['邮箱', a.email],
+    ['密码', a.password]
+  ].filter(r => (r[1] != null && String(r[1]).trim() !== '') || (r[0] === '账号编号' && (showAddr || hasTakeAddr)));
+  let html = rows.map(r => {
+    const isNo = r[0] === '账号编号';
+    const raw = r[1] == null ? '' : String(r[1]);
+    let v = isNo ? '<b>' + esc(r[1] || '—') + '</b>' : esc(r[1]);
+    if (COPY_LABELS.indexOf(r[0]) >= 0 && raw.trim() !== '') {
+      v = '<span class="copy-field" data-copy="' + esc(raw) + '" title="点击复制">' + esc(raw) + '</span>';
+    }
+    const tail = (isNo && (showAddr || hasTakeAddr))
+      ? '<span class="kv-tail">' +
+          (hasTakeAddr ? '<button class="linkbtn" onclick="openTakePhones()">手机号</button>' : '') +
+          (hasTakeAddr ? '<button class="linkbtn" onclick="openTakeAddress()">详细地址</button>' : '') +
+          (showAddr ? '<button class="linkbtn addr-copy" onclick="copyRandomCommunity(this)">小区地址</button>' : '') +
+        '</span>' : '';
+    return '<div class="kv"><span class="k">' + r[0] + '</span><span class="v">' + v + '</span>' + tail + '</div>';
+  }).join('');
+  if (a.verifyLink) {
+    html += '<div class="kv"><span class="k">验证码链接</span><span class="v">' +
+      '<button class="linkbtn" data-verify="1">获取验证码</button> ' +
+      '<button class="linkbtn" data-copy="' + esc(a.verifyLink) + '">复制链接</button></span></div>';
+  }
+  if (a.loginMethod && String(a.loginMethod).trim() !== '') {
+    html += '<div class="kv"><span class="k">登陆方式</span><span class="v">' + esc(a.loginMethod) + '</span></div>';
+  }
+  return html || '<div class="kv"><span class="k">账号信息</span><span class="v">—</span></div>';
+}
+
+/** 单个订单卡片（订单号只读、点一下即复制；产品名用于快速定位） */
+function orderBlock(o, i) {
+  let h = '<div class="order">' +
+    '<div class="order-top"><span class="order-no copy-field" data-copy="' + esc(o.orderNo) + '" title="点击复制订单号">' + esc(o.orderNo) + '</span>' + statusBadge(o) + '</div>' +
+    '<div class="kv kv-product"><span class="k">产品</span><span class="v">' + esc(o.product || '—') + '</span></div>';
+
+  if (tab === 'refund') {
+    const isManual = !!o.refundRequestedAt;
+    const isSystem = o.refundDetected === 1;
+    const fromTabLabel = o.refundFromTab || (isManual ? '人工' : '');
+    // 只有「不是从 Tab②/③ 转来的、也不是系统反查发现的」单，才需要「无需退款转直下商品」
+    const canToDirect = !isManual && !isSystem;
+
+    if (isManual) {
+      // 来源信息已由底部「撤销申请（退回XX）」按钮表达，这里不再重复
+      h += '<div class="kv"><span class="k">申请时间</span><span class="v">' + esc(o.refundRequestedAt) + '</span></div>';
+    } else if (isSystem) {
+      h += '<div class="kv"><span class="k">申请来源</span><span class="v">系统退款反查发现</span></div>';
+    }
+    if (o.refundRemark) {
+      h += '<div class="kv"><span class="k">退款备注</span><span class="v">' + esc(o.refundRemark) + '</span></div>';
+    }
+
+    // 已确认退款 → 不再显示填写区
+    if (o.isRefunded === 1) {
+      return h + '</div>';
+    }
+
+    // 页面内填写（不弹窗）：备注框选完选项才出现
+    h += '<div class="field" style="margin-top:8px"><label>是否已退款（必选）</label>' +
+        '<select id="rt_' + o.id + '" onchange="onRefundTypeChange(' + o.id + ')">' +
+          '<option value="">请选择</option>' +
+          '<option value="1">已退款</option>' +
+          (canToDirect ? '<option value="direct">无需退款（转「需改地址」）</option>' : '') +
+          '<option value="0">未退款（需联系管理员）</option>' +
+        '</select></div>';
+    h += '<div class="field" id="rmw_' + o.id + '" style="display:none"><label>退款备注（必填）</label>' +
+        '<input id="rr_' + o.id + '" maxlength="200" placeholder="例如：客户拒收 / 平台已退款 / 商家协商无需退款">' +
+        '</div>';
+    h += '<div id="rw_' + o.id + '" style="display:none;color:#e05260;font-size:12px;margin:-4px 0 6px">' +
+        '「未退款」需联系管理员处理，不能在此提交。</div>';
+    if (isSystem) {
+      h += '<div style="font-size:12px;color:#9aa0b4;margin:-4px 0 6px">系统已判定被退款，只能确认「已退款」。</div>';
+    }
+    h += '<div class="btn-row" style="margin-top:4px">' +
+      '<button class="btn sm" onclick="saveRefundInline(' + o.id + ')">保存</button>';
+    // 只有「人工申请」且未确认退款的单才能撤销，撤销后按字段回到 Tab②/③
+    if (isManual && !isSystem) {
+      h += '<button class="btn sm ghost" onclick="cancelRefund(' + o.id + ', \'' + esc(fromTabLabel) + '\')">' +
+        '撤销申请（退回' + esc(fromTabLabel) + '）</button>';
+    }
+    h += '</div>';
+    return h + '</div>';
+  }
+
+  if (tab === 'track') {
+    const hasCode = !!(o.pickupCode && String(o.pickupCode).trim() !== '');
+    // 「未到货」回来时让用户重新选（不预设档位；arrived 恒为「否」，档位仅由 arrived_check_time 偏移决定）
+    const type = o.arrived === '是' ? (hasCode ? 'yes_code' : 'yes_nocode') : '';
+    // 快递单号：点一下 → 打开百度物流查询（新窗口）；复制另给一个小按钮
+    const expNo = o.expressNo == null ? '' : String(o.expressNo).trim();
+    h += '<div class="kv"><span class="k">快递单号</span><span class="v">' +
+      (expNo ? '<span class="copy-field" data-track="' + esc(expNo) + '" title="点击查询物流（百度）">' + esc(expNo) + '</span>' : '—') + '</span>' +
+      (expNo ? '<button class="linkbtn" data-copy="' + esc(expNo) + '" title="复制单号">复制</button>' : '') +
+      '<button class="linkbtn" onclick="openExpressChange(' + o.id + ')">修改</button>' +
+      (Number(o.expressHistoryCount) > 0
+        ? '<button class="linkbtn" onclick="openExpressHistory(' + o.id + ')">历史 ' + o.expressHistoryCount + '</button>'
+        : '') +
+      '</div>';
+    if (o.arrived === '否') {
+      // 能回到这里时，arrived_check_time 必然已经过去了（至少 8 小时前），所以可以直接展示
+      h += '<div class="kv"><span class="k">上次确认</span><span class="v">未到货 ' + esc(o.arrivedCheckTime || '') + '</span></div>';
+    }
+    if (hasCode) {
+      h += '<div class="kv"><span class="k">取件码</span><span class="v"><b>' + esc(o.pickupCode) + '</b></span></div>';
+    }
+    if (o.arrivedRemark) {
+      h += '<div class="kv"><span class="k">备注</span><span class="v">' + esc(o.arrivedRemark) + '</span></div>';
+    }
+    if (o.arrivedImage) {
+      h += '<div class="kv"><span class="k">图片</span><span class="v">' +
+        thumbImg(o.arrivedImage) +
+        '</span></div>';
+    }
+
+    h += '<div class="field" style="margin-top:8px"><label>是否到货（必选）</label>' +
+        '<select id="ar_' + o.id + '" onchange="onArrivedTypeChange(' + o.id + ')">' +
+          '<option value=""' + (type === '' ? ' selected' : '') + '>请选择</option>' +
+          '<option value="yes_code"' + (type === 'yes_code' ? ' selected' : '') + '>已到货，并有取件码</option>' +
+          '<option value="yes_nocode"' + (type === 'yes_nocode' ? ' selected' : '') + '>已到货，没有取件码</option>' +
+          '<option value="no_delivering">未到货，8 小时后提醒</option>' +
+          '<option value="no_nextday">未到货，24 小时后提醒</option>' +
+          '<option value="no_48h">未到货，48 小时后提醒</option>' +
+          '<option value="addr_fail">改地址失败（8 小时后提醒）</option>' +
+          '<option value="refund"' + (type === 'refund' ? ' selected' : '') + '>需退款</option>' +
+        '</select></div>';
+
+    h += '<div class="field" id="pk_wrap_' + o.id + '" style="display:' + (type === 'yes_code' ? 'block' : 'none') + '">' +
+        '<label>取件码（必填）</label>' +
+        '<input id="pkc_' + o.id + '" placeholder="填写取件码" value="' + esc(o.pickupCode || '') + '"></div>';
+
+    h += '<div class="field" id="rfw_' + o.id + '" style="display:' + (type === 'refund' ? 'block' : 'none') + '">' +
+        '<label>退款备注（必填）</label>' +
+        '<input id="rfr_' + o.id + '" maxlength="200" placeholder="为什么需要退款"></div>';
+
+    h += '<div class="field-row">' +
+        '<div class="field"><label>备注（可不填）</label>' +
+          '<input id="rm_' + o.id + '" placeholder="到货情况说明" value="' + esc(o.arrivedRemark || '') + '"></div>' +
+        '<div class="field"><label>图片（可不填）</label>' +
+          '<input type="file" id="imgfile_' + o.id + '" accept="image/*" onchange="uploadArrivedImage(' + o.id + ')">' +
+          '<input type="hidden" id="imgname_' + o.id + '" value="' + esc(o.arrivedImage || '') + '">' +
+          '<div id="imgprev_' + o.id + '" style="margin-top:8px;display:' + (o.arrivedImage ? 'block' : 'none') + '">' +
+            (o.arrivedImage
+              ? thumbImg(o.arrivedImage, 'max-width:100%;border-radius:8px;display:block') +
+                '<button class="linkbtn" style="margin-top:6px" onclick="clearArrivedImage(' + o.id + ')">删除图片</button>'
+              : '') +
+          '</div></div>' +
+        '</div>';
+
+    h += '<button class="btn sm" style="margin-top:4px" onclick="saveArrived(' + o.id + ')">保存</button>';
+    return h + '</div>';
+  }
+
+  if (o.expressNo) {
+    // 需改地址等非跟踪 Tab：单号可能填错，这里也提供「修改」（复用跟单 Tab 的改单号弹窗）；单号点一下 → 查物流
+    const expNo = String(o.expressNo).trim();
+    h += '<div class="kv"><span class="k">快递单号</span><span class="v">' +
+      '<span class="copy-field" data-track="' + esc(expNo) + '" title="点击查询物流（百度）">' + esc(expNo) + '</span></span>' +
+      '<button class="linkbtn" data-copy="' + esc(expNo) + '" title="复制单号">复制</button>' +
+      '<button class="linkbtn" onclick="openExpressChange(' + o.id + ', \'address\')">修改</button>' +
+      (Number(o.expressHistoryCount) > 0
+        ? '<button class="linkbtn" onclick="openExpressHistory(' + o.id + ')">历史 ' + o.expressHistoryCount + '</button>'
+        : '') +
+      '</div>';
+  }
+  if (o.noExpressReason) {
+    h += '<div class="kv"><span class="k">无单号原因</span><span class="v">' + esc(o.noExpressReason) + '</span></div>';
+  }
+  if (o.noChangeAddressReason) {
+    h += '<div class="kv"><span class="k">未改地址原因</span><span class="v">' + esc(o.noChangeAddressReason) + '</span></div>';
+  }
+
+  if (!o.expressNo) {
+    h += '<div class="btn-row" style="margin-top:8px">' +
+      '<button class="btn sm" onclick="openAction(\'express\',' + i + ')">填写快递单号</button>' +
+      '<button class="btn sm ghost" onclick="openAction(\'noexpress\',' + i + ')">没有快递单号</button>' +
+      '</div>';
+  } else {
+    h += '<button class="btn sm" style="margin-top:8px" onclick="openAction(\'address\',' + i + ')">填写是否改地址</button>';
+  }
+  return h + '</div>';
+}
+
+/* ---------- Tab③：是否到货 + 取件码 + 备注 ---------- */
+function onArrivedTypeChange(orderId) {
+  const sel = document.getElementById('ar_' + orderId);
+  const wrap = document.getElementById('pk_wrap_' + orderId);
+  const rfw = document.getElementById('rfw_' + orderId);
+  const v = sel ? sel.value : '';
+  if (wrap) wrap.style.display = (v === 'yes_code') ? 'block' : 'none';
+  if (rfw) rfw.style.display = (v === 'refund') ? 'block' : 'none';
+  // 三档未到货都不需要取件码
+  if (v !== 'yes_code') {
+    const pkc = document.getElementById('pkc_' + orderId);
+    if (pkc) pkc.value = '';
+  }
+}
+
+/** 选图后立即上传，文件名存隐藏域，保存时一并提交 */
+async function uploadArrivedImage(orderId) {
+  const inp = document.getElementById('imgfile_' + orderId);
+  if (!inp || !inp.files || !inp.files[0]) return;
+  const fd = new FormData();
+  fd.append('file', inp.files[0]);
+  try {
+    const r = await fetch('/api/lcms/upload', { method: 'POST', body: fd });
+    const j = await r.json();
+    if (!j || j.ok !== true) { toast((j && (j.msg || j.error)) || '上传失败', 'err'); return; }
+    document.getElementById('imgname_' + orderId).value = j.data || '';
+    renderArrivedImage(orderId, j.data || '');
+    toast('图片已上传', 'ok');
+  } catch (e) {
+    toast('上传失败：' + e.message, 'err');
+  }
+}
+
+function renderArrivedImage(orderId, name) {
+  const box = document.getElementById('imgprev_' + orderId);
+  if (!box) return;
+  if (!name) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  box.style.display = 'block';
+  box.innerHTML = thumbImg(name, 'max-width:100%;border-radius:8px;display:block') +
+    '<button class="linkbtn" style="margin-top:6px" onclick="clearArrivedImage(' + orderId + ')">删除图片</button>';
+}
+
+/** 图片标签：只加载缩略图（w=200），点开看原图；缩略图失败自动回原图 */
+function thumbImg(name, css) {
+  const full = '/api/lcms/file/' + encodeURIComponent(name);
+  return '<img src="/api/lcms/thumb?w=200&src=' + encodeURIComponent(full) + '"' +
+    ' data-full="' + esc(full) + '"' +
+    ' onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src=this.dataset.full;}"' +
+    ' onclick="window.open(this.dataset.full)"' +
+    ' style="' + (css || 'max-width:150px;border-radius:8px;display:block') + '">';
+}
+
+function clearArrivedImage(orderId) {
+  const h = document.getElementById('imgname_' + orderId);
+  if (h) h.value = '';
+  const f = document.getElementById('imgfile_' + orderId);
+  if (f) f.value = '';
+  renderArrivedImage(orderId, '');
+}
+
+async function saveArrived(orderId) {
+  const sel = document.getElementById('ar_' + orderId);
+  const type = sel ? sel.value : '';
+  if (!type) { toast('请选择是否到货', 'err'); return; }
+  if (type === 'refund') {
+    const rEl = document.getElementById('rfr_' + orderId);
+    const rr = rEl ? rEl.value.trim() : '';
+    if (!rr) { toast('退款备注必填', 'err'); if (rEl) rEl.focus(); return; }
+    if (!confirm('确认该订单需要退款？\n\n提交后订单会进入「需退款」Tab，可在那里撤销。')) return;
+    try {
+      await postJson(F + '/refund-request', { orderId: orderId, from: 'arrived', remark: rr });
+      toast('已转为需退款', 'ok');
+      await loadSummary();
+    } catch (e) {
+      toast(e.message, 'err');
+    }
+    return;
+  }
+  let code = '';
+  if (type === 'yes_code') {
+    const pkc = document.getElementById('pkc_' + orderId);
+    code = pkc ? pkc.value.trim() : '';
+    if (!code) { toast('请填写取件码', 'err'); return; }
+    // 仅前端提醒：取件码里没有「益乐」先弹一次，确认后再点「保存」才真正提交（不影响任何业务逻辑）
+    const warnKey = orderId + '|' + code;
+    if (!code.includes('益乐') && arrivedCodeWarned !== warnKey) {
+      arrivedCodeWarned = warnKey;
+      alert('地址可能错误\n\n取件码里没有「益乐」，如果确认无误，请再次点击「保存」提交。');
+      return;
+    }
+  }
+  const rm = document.getElementById('rm_' + orderId);
+  const remark = rm ? rm.value.trim() : '';
+  const imgEl = document.getElementById('imgname_' + orderId);
+  const image = imgEl ? imgEl.value.trim() : '';
+  try {
+    await postJson(F + '/arrived', {
+      orderId: orderId,
+      arrivedType: type,
+      pickupCode: code,
+      arrivedRemark: remark,
+      arrivedImage: image
+    });
+    toast(type === 'no_delivering' ? '已记录未到货（派送中），8 小时后会再次提醒'
+      : type === 'addr_fail' ? '已记录改地址失败，8 小时后会再次提醒'
+      : type === 'no_nextday' ? '已记录未到货（隔日达），24 小时后会再次提醒'
+      : type === 'no_48h' ? '已记录未到货，48 小时后会再次提醒'
+      : '已保存', 'ok');
+    arrivedCodeWarned = '';
+    await loadSummary();
+  } catch (e) {
+    toast(e.message, 'err');
+  }
+}
+
+function moveAccount(d) {
+  const n = accIdx + d;
+  if (n < 0 || n >= accounts.length) {
+    const sel = document.getElementById('personSel');
+    const p = persons.find(x => String(x.id) === sel.value);
+    const who = p ? p.name : '该下单员';
+    toast('这是' + who + '需要更改的' + (d < 0 ? '第一个' : '最后一个') + '账号', 'err');
+    return;
+  }
+  accIdx = n;
+  render();
+}
+
+/* ---------- Tab③：修改快递单号 / 历史单号 ---------- */
+/** 按订单 id 在当前已加载的账号集合里找订单 */
+function findOrderById(orderId) {
+  for (const a of accounts) {
+    for (const o of (a.orders || [])) {
+      if (String(o.id) === String(orderId)) return o;
+    }
+  }
+  return null;
+}
+
+/** 弹窗底部「保存」按钮显隐（历史单号是只读弹窗，不需要保存） */
+function setModalSave(show) {
+  const b = document.getElementById('modalSaveBtn');
+  if (b) b.style.display = show ? '' : 'none';
+}
+
+/** 修改快递单号（商家换单）→ 保存后按新单号重新跟踪；fromTab='address' 时为「需改地址」Tab 调起的 */
+function openExpressChange(orderId, fromTab) {
+  const order = findOrderById(orderId);
+  if (!order) return;
+  editing = { action: 'expressChange', order, fromTab: fromTab || '' };
+  expressChangeWarnedNo = '';
+  document.getElementById('modalTitle').textContent = '修改快递单号';
+  const hint = fromTab === 'address'
+    ? '保存后按新单号记录，旧单号会记入历史（不影响本 Tab 的「是否改地址」）。'
+    : '保存后按新单号继续跟踪，旧单号会记入历史（不会改变当前待办状态）。';
+  document.getElementById('modalBody').innerHTML =
+    '<div class="field"><label>订单号</label><input value="' + esc(order.orderNo) + '" readonly></div>' +
+    '<div class="field"><label>原快递单号</label><input value="' + esc(order.expressNo || '') + '" readonly style="color:#9aa0b4"></div>' +
+    '<div class="field"><label>新快递单号（必填）</label><input id="m_newExpressNo" maxlength="40" placeholder="扫描或输入新快递单号"></div>' +
+    '<div class="field"><label>修改原因（可不填）</label><input id="m_expressReason" maxlength="200" placeholder="例如：商家换单号 / 填错了"></div>' +
+    '<div class="hint">' + hint + '</div>';
+  setModalSave(true);
+  document.getElementById('editModal').classList.add('show');
+  const inp = document.getElementById('m_newExpressNo');
+  if (inp) setTimeout(() => inp.focus(), 120);
+}
+
+/** 历史快递单号（只读弹窗） */
+async function openExpressHistory(orderId) {
+  const order = findOrderById(orderId);
+  document.getElementById('modalTitle').textContent = '历史快递单号';
+  document.getElementById('modalBody').innerHTML = '<div class="hint">加载中…</div>';
+  setModalSave(false);
+  document.getElementById('editModal').classList.add('show');
+  try {
+    const d = await api(F + '/express-history?orderId=' + encodeURIComponent(orderId));
+    const list = Array.isArray(d) ? d : ((d && d.data) || []);
+    let h = '<div class="field"><label>订单号</label><input value="' +
+      esc(order ? order.orderNo : '') + '" readonly></div>';
+    h += list.length
+      ? list.map(x =>
+          '<div class="kv"><span class="k">' + esc(x.createdAt || '') + '</span><span class="v">' +
+          esc(x.oldNo || '—') + ' → <b>' + esc(x.newNo || '') + '</b>' +
+          (x.reason ? '<br><span style="color:#9aa0b4">原因：' + esc(x.reason) + '</span>' : '') +
+          (x.follower ? '<br><span style="color:#9aa0b4">操作人：' + esc(x.follower) + '</span>' : '') +
+          '</span></div>').join('')
+      : '<div class="hint">这个订单还没有改过快递单号</div>';
+    document.getElementById('modalBody').innerHTML = h;
+  } catch (e) {
+    document.getElementById('modalBody').innerHTML = '<div class="hint">' + esc(e.message) + '</div>';
+  }
+}
+
+/* ---------- 编辑弹窗 ---------- */
+function openAction(action, oi) {
+  const acc = accounts[accIdx];
+  if (!acc || !acc.orders || !acc.orders[oi]) return;
+  const order = acc.orders[oi];
+  editing = { action, order };
+  expressWarnedNo = '';
+  const titles = { express: '填写快递单号', noexpress: '没有快递单号', address: '是否改地址' };
+  document.getElementById('modalTitle').textContent = titles[action] || '填写';
+  const body = document.getElementById('modalBody');
+  if (action === 'express') {
+    body.innerHTML =
+      '<div class="field"><label>订单号</label><input value="' + esc(order.orderNo) + '" readonly></div>' +
+      '<div class="field"><label>快递单号（必填）</label><input id="m_expressNo" placeholder="快递单号"></div>';
+  } else if (action === 'noexpress') {
+    body.innerHTML =
+      '<div class="field"><label>订单号</label><input value="' + esc(order.orderNo) + '" readonly></div>' +
+      '<div class="field"><label>没有快递单号的原因（必填）</label>' +
+        '<select id="m_reason" onchange="syncNoExpressReason()">' +
+          '<option value="">请选择</option>' +
+          '<option value="商家未发货">商家未发货</option>' +
+          '<option value="其他原因">其他原因</option>' +
+          '<option value="需退款">需退款</option>' +
+        '</select>' +
+      '</div>' +
+      '<div class="field" id="m_refundRemarkWrap" style="display:none"><label>退款备注（必填）</label>' +
+        '<input id="m_refundRemark" maxlength="200" placeholder="为什么需要退款"></div>' +
+      '<div class="hint">选「需退款」会把订单转入「需退款」Tab（可在那里撤销）。</div>' +
+      '<div class="field" id="m_noExpressOtherWrap" style="display:none"><label>请填写具体原因（必填）</label><input id="m_reasonOther" placeholder="请输入具体原因"></div>';
+  } else {
+    body.innerHTML =
+      '<div class="field"><label>订单号</label><input value="' + esc(order.orderNo) + '" readonly></div>' +
+      '<div class="field"><label>快递单号</label><input value="' + esc(order.expressNo || '') + '" readonly></div>' +
+      '<div class="field"><label>是否改地址（必填）</label>' +
+        '<select id="m_addressChanged" onchange="syncAddressReason()">' +
+          '<option value="">请选择</option>' +
+          '<option value="是">是</option>' +
+          '<option value="否">否</option>' +
+        '</select>' +
+      '</div>' +
+      '<div class="field" id="m_changeResultWrap" style="display:none"><label>改地址处理方式（必填）</label>' +
+        '<select id="m_changeResult">' +
+          '<option value="">请选择</option>' +
+          '<option value="商家不支持修改, 已联系快递公司">商家不支持修改, 已联系快递公司</option>' +
+          '<option value="商家同意修改, 已提交申请">商家同意修改, 已提交申请</option>' +
+        '</select>' +
+      '</div>' +
+      '<div class="field" id="m_reasonWrap" style="display:none"><label>未改地址原因（必填）</label>' +
+        '<select id="m_noChangeAddressReason" onchange="syncAddressReason()">' +
+          '<option value="">请选择</option>' +
+          '<option value="小区附近">小区附近</option>' +
+          '<option value="其他">其他</option>' +
+        '</select>' +
+      '</div>' +
+      '<div class="field" id="m_reasonOtherWrap" style="display:none"><label>请填写具体内容（必填）</label>' +
+        '<input id="m_noChangeAddressReasonOther" placeholder="请输入具体内容"></div>';
+  }
+  setModalSave(true);
+  document.getElementById('editModal').classList.add('show');
+}
+
+function syncAddressReason() {
+  const el = document.getElementById('m_addressChanged');
+  const v = el ? el.value : '';
+  const changeWrap = document.getElementById('m_changeResultWrap');
+  const reasonWrap = document.getElementById('m_reasonWrap');
+  const otherWrap = document.getElementById('m_reasonOtherWrap');
+  if (changeWrap) changeWrap.style.display = (v === '是') ? 'block' : 'none';
+  if (reasonWrap) reasonWrap.style.display = (v === '否') ? 'block' : 'none';
+  const rsel = document.getElementById('m_noChangeAddressReason');
+  if (otherWrap) otherWrap.style.display = (v === '否' && rsel && rsel.value === '其他') ? 'block' : 'none';
+}
+
+function syncNoExpressReason() {
+  const el = document.getElementById('m_reason');
+  const v = el ? el.value : '';
+  const other = document.getElementById('m_noExpressOtherWrap');
+  if (other) other.style.display = (v === '其他原因') ? 'block' : 'none';
+  const rw = document.getElementById('m_refundRemarkWrap');
+  if (rw) rw.style.display = (v === '需退款') ? 'block' : 'none';
+}
+
+/** 选「未退款」直接弹提示并恢复为未选择，必须选「已退款」才能提交 */
+function onRefundChange() {
+  const el = document.getElementById('m_refund');
+  if (el && el.value === '0') {
+    alert('该订单请联系管理员处理');
+    el.value = '';
+  }
+}
+
+function closeEdit() {
+  editing = null;
+  expressWarnedNo = '';
+  expressChangeWarnedNo = '';
+  setModalSave(true);
+  document.getElementById('editModal').classList.remove('show');
+}
+
+/** Tab① 页面内保存：已退款 / 无需退款（转需改地址）。退款备注必填 */
+function onRefundTypeChange(orderId) {
+  const t = document.getElementById('rt_' + orderId);
+  const w = document.getElementById('rw_' + orderId);
+  const rmw = document.getElementById('rmw_' + orderId);
+  const v = t ? t.value : '';
+  if (w) w.style.display = (v === '0') ? 'block' : 'none';
+  // 只有选了「已退款 / 无需退款」才需要填备注
+  if (rmw) rmw.style.display = (v === '1' || v === 'direct') ? 'block' : 'none';
+}
+
+async function saveRefundInline(orderId) {
+  const t = document.getElementById('rt_' + orderId);
+  const rEl = document.getElementById('rr_' + orderId);
+  const type = t ? t.value : '';
+  const remark = rEl ? rEl.value.trim() : '';
+  if (!type) { toast('请选择是否已退款', 'err'); return; }
+  if (type === '0') { toast('「未退款」需联系管理员处理', 'err'); return; }
+  if (!remark) { toast('退款备注必填', 'err'); if (rEl) rEl.focus(); return; }
+  const ask = type === '1'
+    ? '确认该订单已退款？'
+    : '确认「无需退款」并流转到「需改地址」？\n\n订单会变成「直下商品」，之后按 需改地址 → 需要跟踪 继续走，且不能再撤销。';
+  if (!confirm(ask)) return;
+  try {
+    if (type === '1') {
+      await postJson(F + '/refund', { orderId: orderId, isRefunded: 1, remark: remark });
+      toast('已确认退款', 'ok');
+    } else {
+      await postJson(F + '/refund-to-direct', { orderId: orderId, remark: remark });
+      toast('已流转到需改地址', 'ok');
+    }
+    await loadSummary();
+  } catch (e) {
+    toast(e.message, 'err');
+  }
+}
+
+/** Tab① 撤销人工退款申请：恢复原状态，订单回到 Tab② / Tab③ */
+async function cancelRefund(orderId, tabLabel) {
+  const to = tabLabel || '原 Tab';
+  if (!confirm('撤销这笔退款申请？\n\n撤销后订单会回到「' + to + '」Tab。')) return;
+  try {
+    await postJson(F + '/refund-cancel', { orderId: orderId });
+    toast('已撤销申请', 'ok');
+    await loadSummary();
+  } catch (e) {
+    toast(e.message, 'err');
+  }
+}
+
+function postJson(url, body) {
+  return api(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+}
+
+async function saveEdit() {
+  if (!editing) return;
+  const { action, order } = editing;
+  try {
+    if (action === 'express') {
+      const no = document.getElementById('m_expressNo').value.trim();
+      if (!no) { toast('快递单号必填', 'err'); return; }
+      // 仅前端提醒：≥ 18 位先弹一次，确认后再点「保存」才真正提交（不影响任何业务逻辑）
+      if (no.length >= 18 && expressWarnedNo !== no) {
+        expressWarnedNo = no;
+        alert('快递单号可能不正确\n\n如果确认无误，请再次点击「保存」提交。');
+        return;
+      }
+      await postJson(F + '/express', { orderId: order.id, expressNo: no });
+      expressWarnedNo = '';
+    } else if (action === 'noexpress') {
+      const r = document.getElementById('m_reason').value;
+      if (!r) { toast('请选择没有快递单号的原因', 'err'); return; }
+      if (r === '需退款') {
+        const rmEl = document.getElementById('m_refundRemark');
+        const rm = rmEl ? rmEl.value.trim() : '';
+        if (!rm) { toast('退款备注必填', 'err'); if (rmEl) rmEl.focus(); return; }
+        if (!confirm('确认该订单需要退款？\n\n提交后订单会进入「需退款」Tab，可在那里撤销。')) return;
+        await postJson(F + '/refund-request', { orderId: order.id, from: 'no-express', remark: rm });
+        toast('已转为需退款', 'ok');
+        closeEdit();
+        await loadSummary();
+        return;
+      }
+      let reason = r;
+      if (r === '其他原因') {
+        reason = document.getElementById('m_reasonOther').value.trim();
+        if (!reason) { toast('请填写具体原因', 'err'); return; }
+      }
+      await postJson(F + '/no-express', { orderId: order.id, reason: reason });
+    } else if (action === 'expressChange') {
+      const inp = document.getElementById('m_newExpressNo');
+      const no = inp ? inp.value.replace(/\s+/g, '') : '';
+      if (!no) { toast('新快递单号必填', 'err'); return; }
+      if (no === String(order.expressNo || '').replace(/\s+/g, '')) {
+        toast('新快递单号与原单号相同', 'err'); return;
+      }
+      // 仅前端提醒：≥ 18 位先弹一次，确认后再点「保存」才真正提交（不影响任何业务逻辑）
+      if (no.length >= 18 && expressChangeWarnedNo !== no) {
+        expressChangeWarnedNo = no;
+        alert('快递单号可能不正确\n\n如果确认无误，请再次点击「保存」提交。');
+        return;
+      }
+      const rz = document.getElementById('m_expressReason');
+      await postJson(F + '/express-change', {
+        orderId: order.id,
+        expressNo: no,
+        reason: rz ? rz.value.trim() : ''
+      });
+      toast('已修改快递单号', 'ok');
+      expressChangeWarnedNo = '';
+      closeEdit();
+      await loadSummary();
+      return;
+    } else {
+      const v = document.getElementById('m_addressChanged').value;
+      if (!v) { toast('请选择是否改地址', 'err'); return; }
+      let changeResult = '';
+      let reason = '';
+      if (v === '是') {
+        changeResult = document.getElementById('m_changeResult').value;
+        if (!changeResult) { toast('请选择改地址处理方式', 'err'); return; }
+      } else {
+        reason = document.getElementById('m_noChangeAddressReason').value;
+        if (!reason) { toast('请选择未改地址原因', 'err'); return; }
+        if (reason === '其他') {
+          reason = document.getElementById('m_noChangeAddressReasonOther').value.trim();
+          if (!reason) { toast('请填写具体内容', 'err'); return; }
+        }
+      }
+      await postJson(F + '/address-changed', {
+        orderId: order.id,
+        addressChanged: v,
+        addressChangeResult: changeResult,
+        noChangeAddressReason: reason
+      });
+    }
+    toast('已保存', 'ok');
+    closeEdit();
+    await loadSummary();
+  } catch (e) {
+    toast(e.message, 'err');
+  }
+}
+
+/**
+ * 快递单号查询：新窗口打开百度搜索（百度结果页自带「物流追踪」卡片，能看到最新一条物流文字）。
+ * 弹窗被浏览器拦截（window.open 返回 null）时，退化为当前页跳转。
+ */
+function openTrackSearch(no) {
+  const n = String(no == null ? '' : no).trim();
+  if (!n) { toast('没有快递单号', 'err'); return; }
+  const url = 'https://www.baidu.com/s?ie=utf-8&wd=' + encodeURIComponent(n);
+  const w = window.open(url, '_blank');
+  if (!w) { location.href = url; }
+}
+
+/* ---------- 下单地址小窗（手机号 / 详细地址） ---------- */
+/**
+ * 解析账号的下单地址 take_address：多条用 |||| 分隔，单条形如
+ * 「收货人:笛, 地址:浙江省杭州市… 电话:13745594158」
+ */
+function takeAddressParts() {
+  const a = accounts[accIdx];
+  const raw = a && a.takeAddress ? String(a.takeAddress).trim() : '';
+  if (!raw) return [];
+  return raw.split(/\|{2,}/).map(s => s.trim()).filter(Boolean).map(seg => {
+    const pm = seg.match(/电话[:：]\s*([0-9+\-]{6,20})/);
+    const am = seg.match(/地址[:：]\s*([\s\S]*?)(?=电话[:：]|$)/);
+    const nm = seg.match(/(?:收货人|收件人|姓名)[:：]\s*([^,，\s]+)/);
+    return {
+      name: nm ? nm[1] : '',
+      phone: pm ? pm[1] : '',
+      address: am ? am[1].trim() : seg
+    };
+  });
+}
+
+function showInfo(title, bodyHtml) {
+  document.getElementById('infoTitle').textContent = title;
+  document.getElementById('infoBody').innerHTML = bodyHtml;
+  document.getElementById('infoModal').classList.add('show');
+}
+
+function closeInfo() {
+  document.getElementById('infoModal').classList.remove('show');
+}
+
+/** 「手机号」：列出下单地址里的所有手机号，点一下复制 */
+function openTakePhones() {
+  const parts = takeAddressParts();
+  const phones = parts.map(p => p.phone).filter(Boolean);
+  if (!phones.length) {
+    showInfo('下单地址 · 手机号', '<div class="hint">这个账号的下单地址里没有手机号</div>');
+    return;
+  }
+  let html = phones.map((p, i) =>
+    '<div class="kv"><span class="k">手机号 ' + (i + 1) + '</span><span class="v">' +
+      '<b class="copy-field" title="点击复制" onclick="copyText(\'' + esc(p) + '\')">' + esc(p) + '</b>' +
+    '</span></div>'
+  ).join('');
+  html += '<div class="hint">点手机号可复制</div>';
+  showInfo('下单地址 · 手机号（' + phones.length + ' 个）', html);
+}
+
+/** 「详细地址」：列出下单地址每一条（收货人 + 地址 + 电话），地址点一下复制 */
+function openTakeAddress() {
+  const parts = takeAddressParts();
+  if (!parts.length) {
+    showInfo('详细地址', '<div class="hint">这个账号还没有下单地址</div>');
+    return;
+  }
+  let html = parts.map((p, i) =>
+    '<div style="margin-bottom:12px">' +
+      '<div style="font-size:12px;color:#8d93a8;margin-bottom:4px">地址 ' + (i + 1) + (p.name ? ' · ' + esc(p.name) : '') + '</div>' +
+      '<div class="addr-box" title="点击复制地址" onclick="copyText(this.textContent)">' + esc(p.address) + '</div>' +
+      (p.phone ? '<div style="font-size:12px;color:#6b7186;margin-top:5px">电话：' +
+        '<span class="copy-field" title="点击复制" onclick="copyText(\'' + esc(p.phone) + '\')">' + esc(p.phone) + '</span></div>' : '') +
+    '</div>'
+  ).join('');
+  showInfo('详细地址（' + parts.length + ' 条）', html);
+}
+
+function copyText(text) {
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(text)
+      .then(() => toast('已复制', 'ok'))
+      .catch(() => toast('复制失败，请长按手动复制', 'err'));
+    return;
+  }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.left = '-9999px';
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+  document.body.removeChild(ta);
+  toast(ok ? '已复制' : '复制失败，请长按手动复制', ok ? 'ok' : 'err');
+}
+
+/** 「小区地址」：每次点都向后端要一条新的随机地址，拿到后直接复制到剪贴板 */
+async function copyRandomCommunity(btn) {
+  if (btn && btn.disabled) return;
+  if (btn) btn.disabled = true;
+  try {
+    const d = await api(F + '/community-address');
+    const addr = d && d.address;
+    if (!addr) { toast('获取小区地址失败', 'err'); return; }
+    copyText(addr);
+  } catch (e) {
+    toast(e.message || '获取失败', 'err');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+/** 验证码链接：走后端转发，结果弹窗展示（同取号页） */
+async function fetchVerifyLink() {
+  const a = accounts[accIdx];
+  if (!a || !a.verifyLink) { toast('没有验证码链接', 'err'); return; }
+  showVerify('请求中…');
+  try {
+    const d = await api(API + '/verify-link?url=' + encodeURIComponent(a.verifyLink));
+    if (d && d.ok === false) { showVerify(d.msg || '请求失败'); return; }
+    const body = (d && d.data && d.data.body) || '';
+    showVerify(body || JSON.stringify(d));
+  } catch (e) {
+    showVerify('请求失败：' + e.message + '\n可复制链接自行请求');
+  }
+}
+
+function showVerify(text) {
+  document.getElementById('verifyBody').textContent = text;
+  document.getElementById('verifyModal').classList.add('show');
+}
+
+function closeVerify() {
+  document.getElementById('verifyModal').classList.remove('show');
+}
+
+document.getElementById('personSel').addEventListener('change', () => {
+  accIdx = 0;
+  loadOrders();
+});
+
+loadSummary();
+</script>
+</body>
+</html>

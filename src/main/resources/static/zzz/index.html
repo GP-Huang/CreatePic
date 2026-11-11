@@ -23,21 +23,6 @@
     padding: 14px;
   }
   .wrap { max-width: 640px; margin: 0 auto; }
-  .head { display: flex; align-items: center; gap: 10px; margin: 6px 0 14px; }
-  .head .logo { width: 38px; height: 38px; border-radius: 11px; background: var(--grad); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
-  .head h1 { font-size: 19px; font-weight: 900; }
-  .head .sub { font-size: 12px; color: var(--ink2); font-weight: 400; margin-top: 2px; }
-
-  .tabs {
-    display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
-    background: #e9ebf8; border-radius: 13px; padding: 5px; margin-bottom: 14px;
-  }
-  .tabs a {
-    display: flex; align-items: center; justify-content: center; gap: 6px;
-    padding: 11px 0; border-radius: 10px; font-size: 15px; font-weight: 700;
-    color: var(--ink2); text-decoration: none; transition: background .15s, color .15s;
-  }
-  .tabs a.active { background: #fff; color: var(--ink); box-shadow: 0 4px 14px rgba(78,84,200,.14); }
 
   .status { font-size: 12px; color: var(--ink2); text-align: right; margin-bottom: 6px; min-height: 18px; }
   .status.saved { color: var(--ok); }
@@ -45,7 +30,7 @@
 
   .card { background: #fff; border-radius: 16px; box-shadow: 0 10px 30px rgba(78,84,200,.10); border: 1px solid var(--line); padding: 14px; }
   textarea {
-    width: 100%; min-height: 52vh; border: 1px solid var(--line); border-radius: 12px;
+    width: 100%; min-height: 60vh; border: 1px solid var(--line); border-radius: 12px;
     padding: 14px; font-size: 16px; line-height: 1.7; color: var(--ink);
     resize: vertical; outline: none; background: #fbfbfe; font-family: inherit;
   }
@@ -75,18 +60,8 @@
 </head>
 <body>
 <div class="wrap">
-  <div class="head">
-    <span class="logo">📋</span>
-    <div>
-      <h1>文字中转站</h1>
-      <div class="sub">电脑输入，手机复制</div>
-    </div>
-  </div>
-
-  <div class="tabs">
-    <a id="tabText" href="/zzz/" class="active">📝 文字中转站</a>
-    <a id="tabFile" href="/zzz/file.html">📁 文件中转站</a>
-  </div>
+  <div id="zzz-nav"></div>
+  <script src="/zzz/nav.js"></script>
 
   <div class="status" id="status">加载中…</div>
 
@@ -115,8 +90,6 @@ let polling = null;
 const segs = location.pathname.split('/').filter(Boolean);
 const ROOM = (segs.length >= 2 && segs[1] === 'zzz') ? decodeURIComponent(segs[0]) : null;
 const API = ROOM ? '/' + encodeURIComponent(ROOM) + '/api/zzz' : '/api/zzz';
-document.getElementById('tabText').href = ROOM ? '/' + encodeURIComponent(ROOM) + '/zzz/' : '/zzz/';
-document.getElementById('tabFile').href = ROOM ? '/' + encodeURIComponent(ROOM) + '/zzz/file.html' : '/zzz/file.html';
 
 function toast(msg, cls) {
   const t = document.getElementById('toast');

@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>库管入库</title>
+<style>
+  :root { --accent:#22a06b; --grad:linear-gradient(135deg,#22a06b 0%,#3fc08a 100%); --ink:#20233a; --ink2:#6b7186; --line:#e8eaf6; --ok:#22a06b; --err:#e05260; }
+  * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  body { font-family:"Microsoft YaHei","PingFang SC",-apple-system,sans-serif; background:linear-gradient(160deg,#e6f6ec 0%,#dbeee4 45%,#e2effb 100%); min-height:100vh; color:var(--ink); padding:14px; }
+  .wrap { max-width:560px; margin:0 auto; }
+  .card { background:#fff; border-radius:16px; box-shadow:0 10px 30px rgba(34,160,107,.10); border:1px solid var(--line); padding:16px; margin-bottom:14px; }
+  .scan-label { font-size:13px; color:var(--ink2); margin-bottom:8px; font-weight:700; }
+  .scan-input { width:100%; border:1px solid var(--line); border-radius:13px; padding:16px 14px; font-size:20px; letter-spacing:1px; color:var(--ink); outline:none; background:#fbfbfe; font-family:inherit; text-align:center; }
+  .scan-input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(34,160,107,.14); background:#fff; }
+  .btn { display:block; width:100%; padding:14px 0; border:0; border-radius:13px; font-size:16px; font-weight:800; cursor:pointer; color:#fff; background:var(--grad); font-family:inherit; box-shadow:0 8px 20px rgba(34,160,107,.26); }
+  .btn:active { transform:scale(.98); }
+  .btn.ghost { background:#fff; color:var(--ink2); border:1px solid var(--line); box-shadow:none; }
+  .result { margin-top:12px; min-height:22px; font-size:14px; line-height:1.6; word-break:break-all; }
+  .result b { font-weight:900; font-size:17px; letter-spacing:.5px; }
+  .result.ok { color:var(--ok); font-weight:700; }
+  .result.err { color:var(--err); font-weight:700; }
+  .session-count { margin-top:4px; font-size:13px; color:var(--ink2); font-weight:700; }
+  .session-count b { color:var(--accent); font-size:15px; }
+  .cam-row { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-top:10px; }
+  .cam-row .btn { margin-top:0; padding:12px 0; font-size:13px; }
+  /* 扫码三按钮用浅底色，和信息卡片区分开 */
+  .cam-row .btn.ghost { background:#f1faf5; border-color:#cfe8dc; color:#2c6b4f; }
+
+  .tabs { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px; }
+  .tab { padding:11px 4px; border:1px solid var(--line); border-radius:11px; background:#fff; color:var(--ink2); font-size:13px; font-weight:700; cursor:pointer; font-family:inherit; }
+  .tab.active { background:var(--grad); color:#fff; border-color:transparent; box-shadow:0 6px 16px rgba(34,160,107,.22); }
+  .empty { text-align:center; padding:26px 0; color:#9aa0b4; font-size:14px; line-height:1.7; }
+  .search-row { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px; }
+  .search-row input { width:100%; padding:11px 12px; border:1px solid var(--line); border-radius:11px; background:#fff; font-size:13px; color:var(--ink); outline:none; font-family:inherit; }
+  .search-row input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(34,160,107,.12); }
+  .search-row input::placeholder { color:#a6acbe; }
+  .order {
+    background:#f1faf5; border:1px solid #d8f0e4; border-left:3px solid var(--accent);
+    border-radius:12px; padding:12px 12px 10px; margin-bottom:12px;
+  }
+  .order-top { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px; }
+  .order-no { font-size:14px; font-weight:800; word-break:break-all; color:var(--ink); }
+  .kv-product .v { font-weight:700; color:var(--ink); }
+  .badge { display:inline-block; padding:2px 8px; border-radius:7px; font-size:12px; font-weight:700; white-space:nowrap; background:#e6f7ef; color:var(--ok); }
+  .kv { display:flex; font-size:13px; padding:3px 0; gap:8px; }
+  .kv .k { color:var(--ink2); width:76px; flex-shrink:0; }
+  .kv .v { flex:1; word-break:break-all; }
+  .kv .v b { color:#1f7a52; }
+  .order-top .right { display:flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:flex-end; flex-shrink:0; }
+  /* 可点即复制（订单号 / 快递单号） */
+  .order .copy-field { cursor:pointer; border-bottom:1px dashed rgba(34,160,107,.45); }
+  .order .copy-field:hover { color:var(--accent); }
+  .order .copy-field:active { opacity:.6; }
+  /* 超 36 小时未取件：整张卡片标红（录单时间超过 36 小时仍没扫码入库） */
+  .order.overdue { background:#fff5f5; border-color:#ffd9dd; border-left-color:#d93a4b; }
+  .order.overdue .order-no { color:#c0283a; }
+  .order.overdue .kv .v b { color:#c0283a; }
+  .badge.overdue { background:#ffe4e8; color:#c0283a; border:1px solid #ffc6cd; }
+
+  .modal { position:fixed; inset:0; background:rgba(28,30,50,.45); display:none; align-items:center; justify-content:center; padding:18px; z-index:200; }
+  .modal.show { display:flex; }
+  .modal-card { background:#fff; border-radius:18px; padding:18px; width:100%; max-width:420px; }
+  .modal-card h3 { font-size:17px; margin-bottom:6px; }
+  .modal-card .sub { font-size:13px; color:var(--ink2); margin-bottom:12px; line-height:1.6; }
+  .modal-card input { width:100%; padding:12px; border:1px solid var(--line); border-radius:11px; font-size:15px; background:#fbfbfe; outline:none; margin-bottom:12px; }
+
+  /* 账号编号：可点击，点开看后台账号 */
+  .badge-btn { cursor:pointer; border:1px dashed rgba(34,160,107,.55); }
+  .badge-btn:active { transform:scale(.96); }
+  /* 账号信息弹窗 */
+  .acct-modal { position:relative; max-width:460px; max-height:86vh; overflow:auto; }
+  .acct-modal h3 { padding-right:34px; margin-bottom:10px; }
+  .modal-close { position:absolute; top:10px; right:10px; width:30px; height:30px; border:0; border-radius:50%; background:#f2f3fa; color:var(--ink2); font-size:14px; font-weight:800; line-height:1; cursor:pointer; font-family:inherit; }
+  .modal-close:active { background:#e6e8f4; }
+  .acct-row { display:flex; padding:9px 2px; border-bottom:1px dashed var(--line); font-size:14px; gap:10px; }
+  .acct-row:last-child { border-bottom:0; }
+  .acct-row .k { color:var(--ink2); width:84px; flex-shrink:0; }
+  .acct-row .v { flex:1; word-break:break-all; }
+  .acct-row .v.copy { cursor:pointer; color:var(--accent); border-bottom:1px dashed rgba(34,160,107,.45); }
+  .acct-row .v.copy:active { opacity:.6; }
+  .lnk-btn { border:0; background:none; color:var(--accent); font-size:13px; font-weight:800; cursor:pointer; padding:0 10px 0 0; font-family:inherit; }
+  .lnk-btn:active { opacity:.6; }
+  .acct-loading { padding:14px 2px; color:#9aa0b4; font-size:14px; }
+  .acct-verify { display:none; margin-top:10px; white-space:pre-wrap; word-break:break-all; font-size:12px; line-height:1.7; color:var(--ink2); background:#f7f8fc; border-radius:10px; padding:10px; max-height:30vh; overflow:auto; }
+
+  .toast { position:fixed; top:18px; left:50%; transform:translateX(-50%); background:#30334d; color:#fff; padding:12px 22px; border-radius:12px; font-size:14px; z-index:999; opacity:0; pointer-events:none; transition:opacity .2s; max-width:88vw; text-align:center; }
+  .toast.show { opacity:1; }
+  .toast.ok { background:var(--ok); }
+  .toast.err { background:var(--err); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="zzz-nav"></div>
+  <script src="/zzz/nav.js"></script>
+
+  <div class="tabs" id="tabs"></div>
+
+  <!-- Tab1：需入库（已到货、未扫码） -->
+  <div id="panelPending">
+    <div class="search-row" id="pendingSearch">
+      <input id="qLeft" placeholder="快递单号 / 订单号" autocomplete="off">
+      <input id="qRight" placeholder="取件码 / 产品" autocomplete="off">
+    </div>
+    <div id="pendingList"><div class="card"><div class="empty">加载中…</div></div></div>
+  </div>
+
+  <!-- Tab2：扫码入库 -->
+  <div id="panelScan" style="display:none">
+    <div class="card">
+      <input class="scan-input" id="code" placeholder="扫描或粘贴快递单号" autocomplete="off">
+      <button class="btn" style="margin-top:12px" onclick="doScan()">入库</button>
+      <div class="cam-row">
+        <button class="btn ghost" type="button" onclick="scanByPhoto()">🖼️ 选图</button>
+        <button class="btn ghost" type="button" onclick="scanByCamera()">📷 拍照</button>
+        <button class="btn ghost" type="button" onclick="scanByLive()">🎥 实时扫</button>
+      </div>
+      <div class="result" id="result"></div>
+      <div class="session-count" id="sessionCount">本次已入库 <b>0</b> 单</div>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="productModal">
+  <div class="modal-card">
+    <h3>填写产品并保存</h3>
+    <div class="sub" id="productSub">请填写产品名称后保存。</div>
+    <input id="product" placeholder="产品名称（必填）">
+    <button class="btn" onclick="doConfirm()">保存</button>
+    <button class="btn ghost" style="margin-top:8px" onclick="closeProductModal()">取消</button>
+  </div>
+</div>
+
+<div class="modal" id="acctModal">
+  <div class="modal-card acct-modal">
+    <button class="modal-close" onclick="closeAcct()" aria-label="关闭">✕</button>
+    <h3>账号信息</h3>
+    <div id="acctBody"><div class="acct-loading">读取中…</div></div>
+    <pre class="acct-verify" id="acctVerify"></pre>
+  </div>
+</div>
+
+<div class="modal" id="histModal">
+  <div class="modal-card acct-modal">
+    <button class="modal-close" onclick="closeHist()" aria-label="关闭">✕</button>
+    <h3>历史快递单号</h3>
+    <div id="histBody"><div class="acct-loading">读取中…</div></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="/scan/scan.js"></script>
+<script>
+const segs = location.pathname.split('/').filter(Boolean);
+const ROOM = (segs.length >= 2 && segs[1] === 'zzz') ? decodeURIComponent(segs[0]) : null;
+const API = ROOM ? '/' + encodeURIComponent(ROOM) + '/api/zzz' : '/api/zzz';
+const W = API + '/warehouse';
+
+let pendingCode = '';
+let pendingImage = '';   // 漏单待确认时暂存的留证图文件名
+let tab = 'pending';
+let pendingTotal = 0;
+let pendingOrders = [];   // 待入库全量，筛选在前端内存里做
+let pendingSet = new Set(); // 待入库快递单号集合（扫码时本地即时匹配）
+let sessionCount = 0;     // 本次会话累计入库数：按快递单号计，一个单号 +1（刷新页面归零）
+
+const TABS = [
+  { key: 'pending', label: '需入库' },
+  { key: 'scan', label: '扫码入库' }
+];
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function renderTabs() {
+  document.getElementById('tabs').innerHTML = TABS.map(t =>
+    '<button class="tab' + (t.key === tab ? ' active' : '') + '" data-tab="' + t.key + '">' +
+      t.label + (t.key === 'pending' ? ' (' + pendingTotal + ')' : '') + '</button>'
+  ).join('');
+  document.querySelectorAll('#tabs .tab').forEach(b => {
+    b.addEventListener('click', () => {
+      if (tab === b.dataset.tab) return;
+      tab = b.dataset.tab;
+      renderTabs();
+      switchPanel();
+    });
+  });
+}
+
+function switchPanel() {
+  document.getElementById('panelPending').style.display = (tab === 'pending') ? 'block' : 'none';
+  document.getElementById('panelScan').style.display = (tab === 'scan') ? 'block' : 'none';
+  if (tab === 'pending') {
+    // 离开扫码 Tab 时立即释放（可能还在保温中的）摄像头
+    if (window.Scan && Scan.close) Scan.close(true);
+    loadPending();
+  } else {
+    // 进扫码页先把待入库单号拉到本地，扫到就能立刻匹配（不用等网络）
+    loadPending();
+    // 只有非触摸设备才自动聚焦（手机上自动聚焦会直接弹出输入法，还会把取景界面挤到下半屏）
+    const coarse = window.matchMedia && matchMedia('(pointer: coarse)').matches;
+    if (!coarse) setTimeout(() => { const el = document.getElementById('code'); if (el) el.focus(); }, 50);
+  }
+}
+
+/** 单号归一化（去空白 + 统一大写），用于本地快速匹配 */
+function normCode(v) {
+  return String(v == null ? '' : v).trim().toUpperCase();
+}
+
+/** 重建待入库单号集合：每个待入库订单的 express_no 都进去（一票多件也不影响） */
+function rebuildPendingSet() {
+  pendingSet = new Set();
+  pendingOrders.forEach(o => {
+    const k = normCode(o.expressNo);
+    if (k) pendingSet.add(k);
+  });
+}
+
+/** 需入库：跟单员已确认到货、但还没扫码入库的订单 */
+async function loadPending() {
+  const box = document.getElementById('pendingList');
+  box.innerHTML = '<div class="card"><div class="empty">加载中…</div></div>';
+  try {
+    const d = await api(W + '/pending');
+    pendingOrders = d.orders || [];
+    pendingTotal = pendingOrders.length;
+    rebuildPendingSet();
+    renderTabs();
+    renderPendingList();
+  } catch (e) {
+    pendingOrders = [];
+    pendingSet = new Set();
+    box.innerHTML = '<div class="card"><div class="empty">' + esc(e.message) + '</div></div>';
+  }
+}
+
+let pendingRefreshTimer = null;
+
+/** 防抖刷新：连续扫码时只拉最后一次（600ms 内多次扫只发一个请求） */
+function scheduleRefreshPending(delay) {
+  if (pendingRefreshTimer) clearTimeout(pendingRefreshTimer);
+  pendingRefreshTimer = setTimeout(function () {
+    pendingRefreshTimer = null;
+    loadPending();
+  }, delay == null ? 600 : delay);
+}
+
+/** 左框：快递单号/订单号；右框：取件码/产品；两框 AND，空则不参与过滤 */
+function pendingFiltered() {
+  const q1 = String(document.getElementById('qLeft').value || '').trim().toLowerCase();
+  const q2 = String(document.getElementById('qRight').value || '').trim().toLowerCase();
+  return pendingOrders.filter(o => {
+    const ok1 = !q1
+      || String(o.expressNo || '').toLowerCase().includes(q1)
+      || String(o.orderNo || '').toLowerCase().includes(q1);
+    const ok2 = !q2
+      || String(o.pickupCode || '').toLowerCase().includes(q2)
+      || String(o.product || '').toLowerCase().includes(q2);
+    return ok1 && ok2;
+  });
+}
+
+function renderPendingList() {
+  const box = document.getElementById('pendingList');
+  if (!pendingOrders.length) {
+    box.innerHTML = '<div class="card"><div class="empty">当前没有等待入库的订单 🎉</div></div>';
+    return;
+  }
+  const list = pendingFiltered();
+  if (!list.length) {
+    box.innerHTML = '<div class="card"><div class="empty">没有匹配的订单</div></div>';
+    return;
+  }
+  box.innerHTML = '<div class="card">' + list.map(orderBlock).join('') + '</div>';
+}
+
+/* 超时未取件：从「已到货」那一刻算（arrived_time）；老单没有到货时间时回落录单一号时间（express_time）*/
+const OVERDUE_HOURS = 36;
+
+function hoursSince(ts) {
+  if (!ts) return null;
+  const d = new Date(String(ts).replace(' ', 'T'));
+  if (isNaN(d.getTime())) return null;
+  return (Date.now() - d.getTime()) / 3600000;
+}
+
+/** 计时起点：优先到货时间，没有则用录入快递单号的时间 */
+function overdueBaseTime(o) {
+  return o.arrivedTime || o.expressTime || '';
+}
+
+function overdueHours(o) {
+  if (!o.expressNo) return null;
+  const h = hoursSince(overdueBaseTime(o));
+  return (h != null && h >= OVERDUE_HOURS) ? h : null;
+}
+
+function orderBlock(o) {
+  const oh = overdueHours(o);
+  let h = '<div class="order' + (oh != null ? ' overdue' : '') + '">' +
+    '<div class="order-top"><span class="order-no copy-field" title="点击复制订单号" onclick="copyVal(this)">' + esc(o.orderNo) + '</span>' +
+      '<span class="right">' +
+      (oh != null
+        ? '<span class="badge overdue" title="从确认到货起已超过 ' + OVERDUE_HOURS + ' 小时仍未扫码入库">到货超 ' + OVERDUE_HOURS + ' 小时未取件 · ' + Math.floor(oh) + 'h</span>'
+        : '') +
+      (o.accountNo
+        ? '<span class="badge badge-btn" title="查看后台账号" onclick="openAcct(\'' + esc(o.accountNo) + '\')">' + esc(o.accountNo) + '</span>'
+        : '') +
+      '</span></div>';
+  if (o.product) {
+    h += '<div class="kv kv-product"><span class="k">产品</span><span class="v">' + esc(o.product) + '</span></div>';
+  }
+  if (o.expressNo) {
+    h += '<div class="kv"><span class="k">快递单号</span><span class="v"><b class="copy-field" data-no="' + esc(o.expressNo) + '" title="点击查询物流（百度）" onclick="openTrackSearch(this.dataset.no)">' + esc(o.expressNo) + '</b></span>' +
+      '<button class="lnk-btn" data-no="' + esc(o.expressNo) + '" title="复制单号" onclick="copyTrackNo(this)">复制</button>' +
+      (Number(o.expressHistoryCount) > 0
+        ? '<button class="lnk-btn" onclick="openExpressHistory(' + o.id + ')">历史 ' + o.expressHistoryCount + '</button>'
+        : '') +
+      '</div>';
+  }
+  // 只在超时卡片上展示计时起点（超时才提醒）
+  if (oh != null) {
+    h += '<div class="kv"><span class="k">' + (o.arrivedTime ? '到货时间' : '单号录入') + '</span><span class="v">' +
+      esc(overdueBaseTime(o)) + '（已 ' + Math.floor(oh) + ' 小时）</span></div>';
+  }
+  if (o.pickupCode) {
+    h += '<div class="kv"><span class="k">取件码</span><span class="v"><b>' + esc(o.pickupCode) + '</b></span></div>';
+  }
+  if (o.arrivedRemark) {
+    h += '<div class="kv"><span class="k">到货备注</span><span class="v">' + esc(o.arrivedRemark) + '</span></div>';
+  }
+  if (o.arrivedImage) {
+    h += '<div class="kv"><span class="k">到货图片</span><span class="v">' +
+      thumbImg(o.arrivedImage) +
+      '</span></div>';
+  }
+  return h + '</div>';
+}
+
+/** 图片标签：只加载缩略图（w=200），点开看原图；缩略图失败自动回原图 */
+function thumbImg(name, css) {
+  const full = '/api/lcms/file/' + encodeURIComponent(name);
+  return '<img src="/api/lcms/thumb?w=200&src=' + encodeURIComponent(full) + '"' +
+    ' data-full="' + esc(full) + '"' +
+    ' onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src=this.dataset.full;}"' +
+    ' onclick="window.open(this.dataset.full)"' +
+    ' style="' + (css || 'max-width:150px;border-radius:8px;display:block') + '">';
+}
+
+function toast(msg, cls) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (cls ? ' ' + cls : '');
+  clearTimeout(t._h);
+  t._h = setTimeout(() => { t.className = 'toast'; }, 2600);
+}
+
+// ==================== 账号编号 → 后台账号弹窗（只读） ====================
+
+const acctCache = {};   // accountNo -> 账号信息，同一编号二次点开不再请求
+let acctCur = null;     // 当前弹窗里的账号
+
+async function openAcct(no) {
+  if (!no) return;
+  const box = document.getElementById('acctBody');
+  const pre = document.getElementById('acctVerify');
+  pre.style.display = 'none';
+  pre.textContent = '';
+  acctCur = acctCache[no] || null;
+  box.innerHTML = '<div class="acct-loading">读取中…</div>';
+  document.getElementById('acctModal').classList.add('show');
+  if (acctCur) {
+    box.innerHTML = acctHtml(acctCur);
+    return;
+  }
+  try {
+    const d = await api(W + '/account-info?accountNo=' + encodeURIComponent(no));
+    const data = (d && d.data) || {};
+    if (!data.found) {
+      box.innerHTML = '<div class="acct-loading">该账号不存在或已删除</div>';
+      return;
+    }
+    acctCache[no] = data;
+    acctCur = data;
+    box.innerHTML = acctHtml(data);
+  } catch (e) {
+    box.innerHTML = '<div class="acct-loading">' + esc(e.message) + '</div>';
+  }
+}
+
+function closeAcct() {
+  document.getElementById('acctModal').classList.remove('show');
+  acctCur = null;
+}
+
+// ==================== 历史快递单号（只读） ====================
+
+/** 卡片「历史 N」：商家换单留下的旧单号，新的在前 */
+async function openExpressHistory(orderId) {
+  const box = document.getElementById('histBody');
+  box.innerHTML = '<div class="acct-loading">读取中…</div>';
+  document.getElementById('histModal').classList.add('show');
+  try {
+    const d = await api(W + '/express-history?orderId=' + encodeURIComponent(orderId));
+    const list = Array.isArray(d) ? d : ((d && d.data) || []);
+    box.innerHTML = list.length
+      ? list.map(x =>
+          '<div class="acct-row"><span class="k">' + esc(String(x.createdAt || '').slice(5, 16)) + '</span>' +
+          '<span class="v">' + esc(x.oldNo || '—') + ' → <b>' + esc(x.newNo || '') + '</b>' +
+          (x.reason ? '<br><span style="color:#9aa0b4">原因：' + esc(x.reason) + '</span>' : '') +
+          (x.follower ? '<br><span style="color:#9aa0b4">操作人：' + esc(x.follower) + '</span>' : '') +
+          '</span></div>').join('')
+      : '<div class="acct-loading">这个订单还没有改过快递单号</div>';
+  } catch (e) {
+    box.innerHTML = '<div class="acct-loading">' + esc(e.message) + '</div>';
+  }
+}
+
+function closeHist() {
+  document.getElementById('histModal').classList.remove('show');
+}
+
+/** 字段顺序与跟单页一致：账号编号 → 抖音号 → 手机号 → 邮箱 → 密码 → 验证码链接 → 登陆方式；空值不显示 */
+function acctHtml(a) {
+  const rows = [
+    ['账号编号', a.accountNo],
+    ['抖音号', a.douyinNo],
+    ['手机号', a.phone],
+    ['邮箱', a.email],
+    ['密码', a.password]
+  ].filter(r => r[1] != null && String(r[1]).trim() !== '');
+  let h = rows.map(r =>
+    '<div class="acct-row"><span class="k">' + r[0] + '</span>' +
+    '<span class="v copy" onclick="copyVal(this)">' + esc(r[1]) + '</span></div>'
+  ).join('');
+  if (a.verifyLink && String(a.verifyLink).trim() !== '') {
+    h += '<div class="acct-row"><span class="k">验证码链接</span><span class="v">' +
+      '<button class="lnk-btn" onclick="acctVerify()">获取验证码</button>' +
+      '<button class="lnk-btn" onclick="copyAcctVerifyLink()">复制链接</button></span></div>';
+  }
+  if (a.loginMethod && String(a.loginMethod).trim() !== '') {
+    h += '<div class="acct-row"><span class="k">登陆方式</span>' +
+      '<span class="v copy" onclick="copyVal(this)">' + esc(a.loginMethod) + '</span></div>';
+  }
+  return h || '<div class="acct-loading">该账号没有可显示的信息</div>';
+}
+
+/** 获取验证码：代请求验证码链接，结果直接显示在弹窗里 */
+async function acctVerify() {
+  if (!acctCur || !acctCur.verifyLink) return;
+  const pre = document.getElementById('acctVerify');
+  pre.style.display = 'block';
+  pre.textContent = '请求中…';
+  try {
+    const r = await fetch(API + '/verify-link?url=' + encodeURIComponent(acctCur.verifyLink));
+    const d = await r.json();
+    // 接口统一返回 {ok, data:{status, body}}；失败时是 {ok:false, msg}
+    const body = (d.data && d.data.body) || d.body || '';
+    pre.textContent = d.ok === false ? (d.msg || '请求失败') : (body || JSON.stringify(d));
+  } catch (e) {
+    pre.textContent = '请求失败：' + e.message + '\n可复制链接自行请求';
+  }
+}
+
+function copyAcctVerifyLink() {
+  if (!acctCur || !acctCur.verifyLink) return;
+  if (copyText(acctCur.verifyLink)) toast('链接已复制', 'ok');
+  else toast('复制失败，请长按手动复制', 'err');
+}
+
+function copyVal(el) {
+  const text = el ? el.textContent : '';
+  if (!text) return;
+  if (copyText(text)) toast('已复制', 'ok');
+  else toast('复制失败，请长按手动复制', 'err');
+}
+
+/** 复制快递单号（按钮上用 data-no 携带，避免把「复制」两个字也复制进去） */
+function copyTrackNo(btn) {
+  const no = btn ? btn.dataset.no : '';
+  if (!no) return;
+  if (copyText(no)) toast('已复制', 'ok');
+  else toast('复制失败，请长按手动复制', 'err');
+}
+
+/**
+ * 快递单号查询：新窗口打开百度搜索（百度结果页自带「物流追踪」卡片，能看到最新一条物流文字）。
+ * 弹窗被拦截（window.open 返回 null）时退化为当前页跳转。
+ */
+function openTrackSearch(no) {
+  const n = String(no == null ? '' : no).trim();
+  if (!n) { toast('没有快递单号', 'err'); return; }
+  const url = 'https://www.baidu.com/s?ie=utf-8&wd=' + encodeURIComponent(n);
+  const w = window.open(url, '_blank');
+  if (!w) { location.href = url; }
+}
+
+function copyText(text) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch (_) {}
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    return true;
+  } catch (_) { return false; }
+}
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  let d = null;
+  try { d = await r.json(); } catch (e) {}
+  if (!r.ok) {
+    const msg = (d && (d.error || d.msg)) || ('请求失败 (' + r.status + ')');
+    throw new Error(msg);
+  }
+  return d || {};
+}
+
+function setResult(msg, cls) {
+  const el = document.getElementById('result');
+  el.textContent = msg;
+  el.className = 'result' + (cls ? ' ' + cls : '');
+}
+
+/** 支持加粗的结果行 */
+function setResultHtml(html, cls) {
+  const el = document.getElementById('result');
+  el.innerHTML = html;
+  el.className = 'result' + (cls ? ' ' + cls : '');
+}
+
+/** 入库成功文案：1 单 → “已入库 1 个订单”；多单 → “已入库 N 个订单（N 个订单发一个快递）” */
+function inboundText(n) {
+  n = n && n > 0 ? n : 1;
+  if (n <= 1) return '已入库 <b>1</b> 个订单';
+  return '已入库 <b>' + n + '</b> 个订单（<b>' + n + '</b> 个订单发一个快递）';
+}
+
+/** 本次已入库 N 单（按快递单号计，与订单条数无关） */
+function renderSessionCount() {
+  const el = document.getElementById('sessionCount');
+  if (el) el.innerHTML = '本次已入库 <b>' + sessionCount + '</b> 单';
+}
+
+async function doScan() {
+  const code = document.getElementById('code').value.trim();
+  if (!code) { toast('请输入快递单号', 'err'); return; }
+  await submitScan(code, null);
+}
+
+/**
+ * 拍照：用**页面内摄像头**（与实时扫共用同一路流，10 秒内再拍秒开）
+ * 打开后自动拍一张并识别；识别不到就按快门重拍。
+ */
+function scanByCamera() {
+  Scan.shoot({
+    title: '拍照入库',
+    frameMaxSide: 1920,
+    frameQuality: 0.85,
+    onCode: async (code, blob) => {
+      document.getElementById('code').value = code;
+      await submitScan(code, blob);   // blob 已是 JPEG，直接当留证图
+    },
+    onError: (m) => toast(m, 'err')
+  });
+}
+
+/** 选图（相册/文件） */
+function scanByPhoto() {
+  pickAndScan({});
+}
+
+/** 选图（相册/文件）：先释放保温中的摄像头，避免和系统选择器/相机抢摄像头 */
+function pickAndScan(extra) {
+  try { if (window.Scan && Scan.close) Scan.close(true); } catch (e) {}
+  Scan.pickImage(Object.assign({
+    onCode: async (code, file) => {
+      const blob = file ? await Scan.compress(file, 1920, 0.8) : null;
+      document.getElementById('code').value = code;
+      await submitScan(code, blob);
+    },
+    onError: (m) => toast(m, 'err'),
+    onStatus: (m) => { if (m) toast(m, 'ok'); }
+  }, extra || {}));
+}
+
+function scanByLive() {
+  Scan.open({
+    title: '扫快递条码',
+    captureFrame: true,     // 扫到码时把当前视频帧截下来做留证图
+    frameMaxSide: 1920,
+    frameQuality: 0.8,
+    onCode: (code, blob) => {
+      document.getElementById('code').value = code;
+      submitScan(code, blob);
+    },
+    onError: (m) => toast(m, 'err')
+  });
+}
+
+/** 提交：有图走 multipart（一次上传+入库），无图走原来的 JSON 接口 */
+async function submitScan(code, blob) {
+  const key = normCode(code);
+  // 本地已知的待入库单号：先乐观 +1 并把缓存里的这一单扣掉，再让后台校验
+  const optimistic = pendingSet.has(key);
+  if (optimistic) {
+    pendingSet.delete(key);
+    // 缓存同步减一：列表里去掉该单号（一票多件会一次去掉多行），Tab 上的 (N) 立即变化
+    pendingOrders = pendingOrders.filter(o => normCode(o.expressNo) !== key);
+    pendingTotal = pendingOrders.length;
+    renderTabs();
+    if (tab === 'pending') renderPendingList();
+    sessionCount += 1;
+    renderSessionCount();
+    setResultHtml(inboundText(1), 'ok');
+    document.getElementById('code').value = '';
+  }
+  // 乐观更新的回滚（后台说没匹配上/已入库/已录/异常时才回滚，然后重新拉一次真数据）
+  const rollback = () => {
+    if (!optimistic) return;
+    sessionCount -= 1;
+    renderSessionCount();
+    scheduleRefreshPending();
+  };
+  try {
+    let d;
+    if (blob) {
+      const fd = new FormData();
+      fd.append('code', code);
+      fd.append('file', blob, 'scan.jpg');
+      d = await api(W + '/scan-image', { method: 'POST', body: fd });
+    } else {
+      d = await api(W + '/scan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: code })
+      });
+    }
+    if (d.unmatched) {
+      rollback();
+      Scan.sound('err');
+      pendingCode = code;
+      pendingImage = d.image || '';   // 后端已把图暂存，确认时一起写库
+      document.getElementById('productSub').textContent = '未找到匹配的订单，请填写产品后记录。';
+      document.getElementById('product').value = '';
+      document.getElementById('productModal').classList.add('show');
+      setResult('', '');
+    } else if (d.already) {
+      rollback();
+      Scan.sound('dup');   // 重复入库：同一个三短音，震动是两下短震
+      setResult('该快递单号已入库', 'err');
+      document.getElementById('code').value = '';
+    } else if (d.missed) {
+      rollback();
+      Scan.sound('dup');
+      setResult('已经录该快递', 'err');
+      document.getElementById('code').value = '';
+    } else {
+      Scan.sound('ok');
+      setResultHtml(inboundText(d.matched || 1), 'ok');
+      if (!optimistic) { sessionCount += 1; renderSessionCount(); }
+      document.getElementById('code').value = '';
+    }
+    // 后台校验完成后刷新一次真数据（列表/Tab 计数以服务端为准；防抖，连续扫只刷一次）
+    scheduleRefreshPending();
+  } catch (e) {
+    rollback();
+    setResult(e.message, 'err');
+  }
+}
+
+async function doConfirm() {
+  const product = document.getElementById('product').value.trim();
+  if (!product) { toast('请填写产品', 'err'); return; }
+  try {
+    await api(W + '/confirm', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: pendingCode, product: product, image: pendingImage })
+    });
+    closeProductModal();
+    setResult('已记录（含留证图）', 'ok');
+    document.getElementById('code').value = '';
+  } catch (e) {
+    toast(e.message, 'err');
+  }
+}
+
+function closeProductModal() {
+  document.getElementById('productModal').classList.remove('show');
+  pendingCode = '';
+  pendingImage = '';
+}
+
+document.getElementById('code').addEventListener('keydown', e => {
+  if (e.key === 'Enter') doScan();
+});
+// 账号弹窗：点遮罩 / Esc 关闭
+const acctModalEl = document.getElementById('acctModal');
+acctModalEl.addEventListener('click', e => { if (e.target === acctModalEl) closeAcct(); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && acctModalEl.classList.contains('show')) closeAcct();
+});
+document.getElementById('qLeft').addEventListener('input', renderPendingList);
+document.getElementById('qRight').addEventListener('input', renderPendingList);
+document.addEventListener('click', () => {
+  // 只有「扫码入库」页才自动聚焦扫码框，否则会抢走搜索框焦点
+  if (tab !== 'scan') return;
+  if (!document.getElementById('productModal').classList.contains('show')) {
+    document.getElementById('code').focus();
+  }
+});
+// 权限：只有库管能进入本页
+(async function init() {
+  try {
+    const d = await api(API + '/warehouse-enabled');
+    if (!d.enabled) {
+      document.getElementById('tabs').style.display = 'none';
+      document.getElementById('pendingSearch').style.display = 'none';
+      document.getElementById('panelScan').style.display = 'none';
+      document.getElementById('pendingList').innerHTML =
+        '<div class="card"><div class="result err">当前房间不是库管，无权访问</div></div>';
+      return;
+    }
+    renderTabs();
+    switchPanel();
+  } catch (e) {
+    document.getElementById('pendingList').innerHTML =
+      '<div class="card"><div class="result err">' + esc(e.message) + '</div></div>';
+  }
+})();
+</script>
+</body>
+</html>

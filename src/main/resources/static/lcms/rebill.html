@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>改单报单 - 乐诚管理系统</title>
+<style>
+  :root { --accent:#3b6ef6; --ink:#1f2436; --ink2:#6b7186; --line:#e6e9f5; --ok:#22a06b; --err:#e05260; --warn:#b26a00; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:"Microsoft YaHei","PingFang SC",-apple-system,sans-serif; background:#f6f8fd; color:var(--ink); padding:0 0 40px; }
+  .topbar { background:#fff; border-bottom:1px solid var(--line); }
+  .topbar-inner { max-width:1180px; margin:0 auto; display:flex; align-items:center; gap:12px; padding:10px 16px; }
+  .logo { width:30px; height:30px; border-radius:50%; background:var(--accent); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:700; }
+  .title { font-weight:800; }
+  .nav-tabs { margin-left:auto; display:flex; gap:6px; flex-wrap:wrap; }
+  .nav-tabs a { text-decoration:none; color:var(--ink2); padding:6px 12px; border-radius:8px; font-size:14px; }
+  .nav-tabs a.active { background:var(--accent); color:#fff; }
+  .wrap { max-width:1180px; margin:0 auto; padding:16px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:14px; }
+  .card h2 { font-size:15px; margin-bottom:10px; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  input[type=text], select { padding:9px 12px; border:1px solid var(--line); border-radius:9px; font-size:14px; outline:none; background:#fbfcff; }
+  input[type=text]:focus, select:focus { border-color:var(--accent); }
+  .btn { padding:9px 16px; border:0; border-radius:9px; background:var(--accent); color:#fff; font-weight:700; cursor:pointer; font-size:14px; }
+  .btn.ghost { background:#fff; color:var(--ink2); border:1px solid var(--line); }
+  .btn.danger { background:var(--err); }
+  .btn.sm { padding:5px 10px; font-size:13px; }
+  .btn:disabled { background:#c9ccdd; cursor:not-allowed; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); }
+  th { color:var(--ink2); font-weight:700; background:#fafbff; }
+  .kv { display:flex; padding:7px 2px; border-bottom:1px dashed var(--line); font-size:14px; gap:10px; }
+  .kv:last-child { border-bottom:0; }
+  .kv .k { color:var(--ink2); width:110px; flex-shrink:0; }
+  .kv .v { flex:1; word-break:break-all; }
+  .kv .v.copy { cursor:pointer; color:var(--accent); border-bottom:1px dashed rgba(59,110,246,.45); }
+  .kv .v.copy:active { opacity:.6; }
+  .btn.sm { padding:5px 10px; font-size:13px; }
+  .tag { display:inline-block; padding:3px 8px; border-radius:7px; font-size:12px; font-weight:800; }
+  .tag.ok { background:#e3f7ec; color:var(--ok); }
+  .tag.err { background:#fdecee; color:var(--err); }
+  .tag.warn { background:#fff4e5; color:var(--warn); }
+  .tag.muted { background:#eef0fe; color:var(--ink2); }
+  .hint { font-size:12px; color:#9aa0b4; line-height:1.7; margin-top:8px; }
+  .countdown { font-weight:800; color:var(--err); }
+  .modal { position:fixed; inset:0; background:rgba(20,22,40,.45); display:none; align-items:center; justify-content:center; z-index:900; padding:20px; }
+  .modal.show { display:flex; }
+  .modal .box { background:#fff; border-radius:14px; padding:18px; width:100%; max-width:460px; }
+  .modal h3 { font-size:16px; margin-bottom:10px; }
+  .modal p { font-size:14px; color:var(--ink2); line-height:1.8; }
+  .modal .acts { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:16px; }
+  .toast { position:fixed; top:16px; left:50%; transform:translateX(-50%); background:#30334d; color:#fff; padding:10px 20px; border-radius:10px; font-size:14px; z-index:999; opacity:0; transition:opacity .2s; }
+  .toast.show { opacity:1; }
+  .toast.ok { background:var(--ok); }
+  .toast.err { background:var(--err); }
+  .rowline { display:flex; gap:8px; align-items:center; margin:8px 0; }
+  .rowline input.no { flex:1; }
+  .prod { width:100%; margin:-4px 0 8px; padding:8px 10px; font-size:13px; border-radius:9px; border:1px solid var(--line); }
+</style>
+</head>
+<body>
+<div id="nav"></div>
+<script src="/lcms/common.js"></script>
+
+<div class="wrap">
+  <div class="card">
+    <h2>① 选择账号</h2>
+    <div class="row">
+      <input type="text" id="q" placeholder="账号编号 / 手机号 / 抖音号 / 使用人，如 A12" style="width:320px">
+      <button class="btn" onclick="search()">🔍 查找</button>
+    </div>
+    <div id="findResult" style="margin-top:10px"></div>
+  </div>
+
+  <div id="detail"></div>
+  <div id="editBox"></div>
+</div>
+
+<div class="modal" id="confirmModal">
+  <div class="box">
+    <h3 id="cmTitle">确认</h3>
+    <p id="cmBody"></p>
+    <div class="acts">
+      <button class="btn ghost" onclick="closeConfirm()">否</button>
+      <button class="btn danger" id="cmOk" onclick="confirmYes()">是</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="verifyModal">
+  <div class="box">
+    <h3>验证码</h3>
+    <pre id="vmBody" style="white-space:pre-wrap;word-break:break-all;font-size:12px;color:#6b7186;background:#f7f8fc;padding:12px;border-radius:10px;max-height:46vh;overflow:auto"></pre>
+    <div class="acts">
+      <button class="btn ghost" onclick="closeVerifyModal()">关闭</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = API_BASE + '/rebill';
+let curAccount = null;     // {id, accountNo, user, ...}
+let pendingInfo = null;    // {deletedAt, expireAt}
+let orderRows = [];        // [{no, followed, statusChoice, product}]
+let tickTimer = null;
+let confirmAction = null;
+
+function mCloseAll() { document.getElementById('confirmModal').classList.remove('show'); }
+
+function ask(title, body, okText, danger, action) {
+  document.getElementById('cmTitle').textContent = title;
+  document.getElementById('cmBody').innerHTML = body;
+  const ok = document.getElementById('cmOk');
+  ok.textContent = okText || '是';
+  ok.className = 'btn ' + (danger ? 'danger' : '');
+  confirmAction = action;
+  document.getElementById('confirmModal').classList.add('show');
+}
+function closeConfirm() { mCloseAll(); confirmAction = null; }
+function confirmYes() { const a = confirmAction; closeConfirm(); if (a) a(); }
+
+async function search() {
+  const q = document.getElementById('q').value.trim();
+  const r = await apiGet(API + '/find?q=' + encodeURIComponent(q));
+  const box = document.getElementById('findResult');
+  if (!r.ok) { toast(r.msg || '查询失败', false); return; }
+  if (!r.data.length) { box.innerHTML = '<div class="hint">没有查到账号</div>'; return; }
+  box.innerHTML = '<table><thead><tr><th>账号编号</th><th>使用人</th><th>手机号</th><th>抖音号</th><th>状态</th><th></th></tr></thead><tbody>' +
+    r.data.map(a => '<tr><td>' + esc(a.accountNo || '-') + '</td><td>' + esc(a.user || '-') + '</td><td>' +
+      esc(a.phone || '') + '</td><td>' + esc(a.douyinNo || '') + '</td><td>' + availTag(a.available) +
+      '</td><td><button class="btn ghost sm" onclick="openAccount(' + a.id + ')">打开</button></td></tr>').join('') +
+    '</tbody></table>';
+}
+
+function availTag(v) {
+  if (v === '1') return '<span class="tag ok">可用</span>';
+  if (v === '0') return '<span class="tag err">不可用</span>';
+  return '<span class="tag muted">未填</span>';
+}
+
+async function openAccount(id) {
+  const r = await apiGet(API + '/detail?accountId=' + id);
+  if (!r.ok) { toast(r.msg || '加载失败', false); return; }
+  const d = r.data;
+  curAccount = d.account;
+  pendingInfo = d.pending;
+  if (pendingInfo) {
+    if (!orderRows.length) orderRows = [{ no: '' }];
+    renderEdit();
+    startTick(pendingInfo.expireAt);
+  } else {
+    orderRows = [];
+    stopTick();
+    document.getElementById('editBox').innerHTML = '';
+  }
+  renderDetail(d);
+}
+
+function renderDetail(d) {
+  const a = d.account;
+  let html = '<div class="card"><h2>② 账号信息' + (pendingInfo ? ' · <span class="countdown">改单中，剩余 <span id="cd"></span></span>' : '') + '</h2>';
+  html += kv('账号编号', a.accountNo || '-');
+  html += kv('使用人', a.user || '-');
+  if (valid(a.phone)) html += kvCopy('手机号', a.phone);
+  if (valid(a.douyinNo)) html += kvCopy('抖音号', a.douyinNo);
+  if (valid(a.email)) html += kvCopy('邮箱号', a.email);
+  if (valid(a.verifyLink)) {
+    html += '<div class="kv"><span class="k">验证码链接</span><span class="v">' +
+      '<button class="btn sm" onclick="verifyLink()">获取验证码</button>' +
+      '<button class="btn ghost sm" style="margin-left:8px" onclick="copyVerifyLink()">复制链接</button></span></div>';
+  }
+  if (valid(a.password)) html += kvCopy('密码', a.password);
+  html += kv('是否可用', a.available === '1' ? '✅ 可用' : a.available === '0' ? '❌ 不可用' : '未填');
+  if (a.unavailableReason) html += kv('不可用原因', a.unavailableReason);
+  html += '</div>';
+
+  html += '<div class="card"><h2>③ 已提交订单（' + d.orders.length + ' 条）</h2>';
+  html += d.orders.length
+    ? '<table><thead><tr><th>订单号</th><th>状态</th><th>产品</th><th>跟单系统</th><th>快递单号</th><th>报单时间</th></tr></thead><tbody>' +
+      d.orders.map(o => '<tr><td>' + esc(o.orderNo) + '</td><td>' + esc(o.status) + '</td><td>' +
+        esc(o.product || '') + '</td><td>' + esc(o.followSystem || '') + '</td><td>' + esc(o.expressNo || '') +
+        '</td><td>' + esc(o.orderTime || '') + '</td></tr>').join('') + '</tbody></table>'
+    : '<div class="hint">该账号还没有订单</div>';
+  if (d.records && d.records.length) {
+    html += '<div class="hint">报单记录（' + d.records.length + ' 条）：' +
+      d.records.map(x => esc(x.market + ' ' + x.orderId)).join('、') + '</div>';
+  }
+  html += '<div class="row" style="margin-top:12px">' +
+    (pendingInfo
+      ? '<button class="btn ghost" onclick="cancelRebill()">↩ 撤销并还原</button>'
+      : '<button class="btn danger" onclick="askStart()">🔄 更改报单（删除后重新报单）</button>') +
+    '</div></div>';
+  document.getElementById('detail').innerHTML = html;
+}
+
+function kv(k, v) { return '<div class="kv"><span class="k">' + k + '</span><span class="v">' + esc(v) + '</span></div>'; }
+
+/** 有效值：去掉空白后长度 > 5 才显示 */
+function valid(s) {
+  return String(s == null ? '' : s).replace(/\s+/g, '').length > 5;
+}
+
+function kvCopy(k, v) {
+  return '<div class="kv"><span class="k">' + k + '</span>' +
+    '<span class="v copy" onclick="copyVal(this)">' + esc(v) + '</span></div>';
+}
+
+function copyVal(el) {
+  const text = el ? el.textContent : '';
+  if (!text) return;
+  if (copyText(text)) toast('已复制', true); else toast('复制失败，请长按手动复制', false);
+}
+
+function copyText(text) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch (e) { }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    return true;
+  } catch (e) { return false; }
+}
+
+function copyVerifyLink() {
+  const v = curAccount && curAccount.verifyLink ? curAccount.verifyLink : '';
+  if (!v) return;
+  if (copyText(v)) toast('链接已复制', true); else toast('复制失败，请长按手动复制', false);
+}
+
+async function verifyLink() {
+  const url = curAccount && curAccount.verifyLink ? curAccount.verifyLink : '';
+  if (!url) return;
+  openModal('请求中…');
+  try {
+    const r = await apiGet(API + '/verify-link?url=' + encodeURIComponent(url));
+    openModal(r.ok ? (r.data.body || '') : (r.msg || '请求失败'));
+  } catch (e) {
+    openModal('请求失败：' + e.message);
+  }
+}
+
+function openModal(text) {
+  document.getElementById('vmBody').textContent = text;
+  document.getElementById('verifyModal').classList.add('show');
+}
+function closeVerifyModal() {
+  document.getElementById('verifyModal').classList.remove('show');
+}
+
+function askStart() {
+  ask('更改报单', '将把该账号已提交的<b>全部订单与报单记录</b>删除（先备份到 *_delete 表）。<br>' +
+    '60 分钟内没有提交新的报单，会自动还原。<br><br>确定继续？', '删除并开始改单', true, startRebill);
+}
+
+async function startRebill() {
+  const r = await apiPost(API + '/start', { accountId: curAccount.id });
+  if (!r.ok) { toast(r.msg || '操作失败', false); return; }
+  pendingInfo = { deletedAt: r.data.deletedAt, expireAt: r.data.expireAt };
+  toast('已删除 ' + r.data.orderCount + ' 条订单、' + r.data.recordCount + ' 条报单记录', true);
+  orderRows = [{ no: '' }];
+  await openAccount(curAccount.id);
+}
+
+async function cancelRebill() {
+  ask('撤销改单', '将把已删除的订单从备份表还原回原表，并结束本次改单。确定？', '撤销并还原', true, async () => {
+    const r = await apiPost(API + '/cancel', { accountId: curAccount.id });
+    if (!r.ok) { toast(r.msg || '撤销失败', false); return; }
+    pendingInfo = null;
+    orderRows = [];
+    stopTick();
+    document.getElementById('editBox').innerHTML = '';
+    toast('已还原：订单 ' + r.data.restoredOrders + ' 条、报单记录 ' + r.data.restoredRecords + ' 条', true);
+    await openAccount(curAccount.id);
+  });
+}
+
+/* ============ 报单区 ============ */
+function renderEdit() {
+  if (!pendingInfo) { document.getElementById('editBox').innerHTML = ''; return; }
+  let html = '<div class="card"><h2>④ 重新报单</h2>' +
+    '<div class="row" style="margin-bottom:8px"><span style="font-size:13px;color:#6b7186">付款人</span>' +
+    '<select id="payerSel"><option value="default">默认</option><option value="self">下单员</option></select></div>';
+  html += '<div id="rowBox"></div>';
+  html += '<button class="btn" style="margin-top:8px" onclick="askSubmit()">保存报单</button>';
+  html += '<div class="hint">订单号需 10~21 位纯数字；点「＋」会先向上游预查（已跟单/跟单失败）。</div></div>';
+  document.getElementById('editBox').innerHTML = html;
+  renderRows();
+}
+
+function renderRows() {
+  const box = document.getElementById('rowBox');
+  if (!box) return;
+  box.innerHTML = orderRows.map((r, i) => {
+    const canAdd = (r.no || '').trim().length >= 10;
+    let st = '<span class="tag muted">待报单</span>';
+    if (r.followed === true) st = '<span class="tag ok">已跟单</span>';
+    else if (r.followed === false) {
+      st = '<select onchange="setStatus(' + i + ',this.value)" style="width:96px">' +
+        '<option value="直下商品"' + (r.statusChoice !== '商城下单' ? ' selected' : '') + '>直下商品</option>' +
+        '<option value="商城下单"' + (r.statusChoice === '商城下单' ? ' selected' : '') + '>商城下单</option>' +
+        '</select>';
+    }
+    let h = '<div class="rowline"><input class="no" type="text" inputmode="numeric" maxlength="21" placeholder="抖音订单号（≥10位）" value="' +
+      esc(r.no) + '" oninput="setNo(' + i + ',this.value)">' + st +
+      '<button class="btn ghost sm" onclick="addRow(' + i + ')"' + (canAdd ? '' : ' disabled') + '>＋</button>' +
+      '<button class="btn ghost sm" onclick="delRow(' + i + ')"' + (orderRows.length <= 1 ? ' disabled' : '') + '>－</button></div>';
+    if (r.followed === false) {
+      h += '<input class="prod" type="text" placeholder="产品（必填）" value="' + esc(r.product || '') +
+        '" oninput="setProduct(' + i + ',this.value)">';
+    } else if (r.product) {
+      h += '<div class="hint" style="margin:-4px 0 6px 4px">' + esc(r.product) + '</div>';
+    }
+    return h;
+  }).join('');
+}
+
+function setNo(i, v) {
+  orderRows[i].no = v;
+  orderRows[i].followed = undefined;
+  orderRows[i].statusChoice = '';
+  orderRows[i].product = '';
+  renderRows();
+}
+function setStatus(i, v) { orderRows[i].statusChoice = v; }
+function setProduct(i, v) { orderRows[i].product = v; }
+
+async function addRow(i) {
+  const no = (orderRows[i].no || '').trim();
+  if (no.length < 10) { toast('订单号至少 10 位', false); return; }
+  const r = await apiPost(API + '/preview', { orderNo: no });
+  if (!r.ok) { toast(r.msg || '预查失败', false); return; }
+  orderRows[i].followed = !!r.data.followed;
+  orderRows[i].product = r.data.productName || '';
+  orderRows[i].statusChoice = r.data.followed ? '' : '直下商品';
+  orderRows.push({ no: '' });
+  renderRows();
+  toast(r.data.followed ? '已跟单' : '跟单失败，请选状态并填产品', r.data.followed);
+}
+
+function delRow(i) {
+  if (orderRows.length <= 1) return;
+  orderRows.splice(i, 1);
+  renderRows();
+}
+
+function askSubmit() {
+  const items = orderRows.filter(r => (r.no || '').trim());
+  if (!items.length) { toast('请至少填写一个订单号', false); return; }
+  for (const r of items) {
+    if (r.followed === false && !(r.product || '').trim()) {
+      toast('请填写产品：' + r.no, false); return;
+    }
+  }
+  ask('是否提交报单？',
+    '共 <b>' + items.length + '</b> 单：' + items.map(r => esc(r.no.trim())).join('、') +
+    '<br><br>提交后会写入数据库，本账号的改单流程结束。', '是', false, submitOrders);
+}
+
+async function submitOrders() {
+  const items = orderRows.filter(r => (r.no || '').trim());
+  const payer = (document.getElementById('payerSel') || {}).value || 'default';
+  const orders = items.map(r => ({
+    orderNo: r.no.trim(),
+    status: r.followed ? '' : (r.statusChoice || '直下商品'),
+    product: r.followed ? '' : (r.product || '').trim()
+  }));
+  const r = await apiPost(API + '/save', { accountId: curAccount.id, payer, orders });
+  if (!r.ok) { toast(r.msg || '保存失败', false); return; }
+  toast('保存成功，共 ' + r.data.orders.length + ' 单', true);
+  pendingInfo = null;
+  orderRows = [];
+  stopTick();
+  document.getElementById('editBox').innerHTML = '';
+  await openAccount(curAccount.id);
+}
+
+/* ============ 倒计时 / 心跳 ============ */
+function parseTime(s) { return new Date(String(s).replace(' ', 'T')); }
+
+function startTick(expireAt) {
+  stopTick();
+  const end = parseTime(expireAt).getTime();
+  const worker = () => {
+    const left = end - Date.now();
+    const el = document.getElementById('cd');
+    if (!el) return;
+    if (left <= 0) { el.textContent = '已到期（等待自动还原）'; return; }
+    const m = Math.floor(left / 60000), s = Math.floor((left % 60000) / 1000);
+    el.textContent = m + ' 分 ' + String(s).padStart(2, '0') + ' 秒';
+  };
+  worker();
+  tickTimer = setInterval(worker, 1000);
+  heartbeat();
+}
+function stopTick() { if (tickTimer) { clearInterval(tickTimer); tickTimer = null; } }
+
+let hbTimer = null;
+function heartbeat() {
+  if (hbTimer) clearInterval(hbTimer);
+  hbTimer = setInterval(async () => {
+    if (!pendingInfo || !curAccount) return;
+    const r = await apiPost(API + '/ping', { accountId: curAccount.id });
+    if (r.ok) { pendingInfo.expireAt = r.data.expireAt; startTickSilent(r.data.expireAt); }
+  }, 60_000);
+}
+function startTickSilent(expireAt) {
+  if (tickTimer) clearInterval(tickTimer);
+  const end = parseTime(expireAt).getTime();
+  const worker = () => {
+    const el = document.getElementById('cd');
+    if (!el) return;
+    const left = end - Date.now();
+    el.textContent = left <= 0 ? '已到期（等待自动还原）'
+      : Math.floor(left / 60000) + ' 分 ' + String(Math.floor((left % 60000) / 1000)).padStart(2, '0') + ' 秒';
+  };
+  worker();
+  tickTimer = setInterval(worker, 1000);
+}
+
+window.addEventListener('beforeunload', e => {
+  if (pendingInfo) { e.preventDefault(); e.returnValue = '改单未完成，离开后 60 分钟内不提交会自动还原'; return e.returnValue; }
+});
+
+renderNav('account');
+const initId = new URLSearchParams(location.search).get('accountId');
+if (initId) openAccount(initId);
+</script>
+</body>
+</html>

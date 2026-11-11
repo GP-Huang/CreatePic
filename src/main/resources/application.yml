@@ -57,6 +57,16 @@ app:
       model: ernie-image-v2
       type: qianfan
 
+# 数据库（SQLite 单文件）
+database:
+  url: jdbc:sqlite:./data/app.db
+  backup:
+    # 每小时 :30 整库备份一份到 dir，一天 24 份，保留最近 keep-days 天
+    enabled: true
+    dir: ./data/backup
+    cron: "0 30 * * * *"
+    keep-days: 7
+
 # 极画（复刻）模块配置
 jihua:
   # 工作目录：上传图、生成图、任务/积分数据都放这里
@@ -80,17 +90,39 @@ zzz:
 kuaidi:
   work-dir: ./data/kuaidi
 
-# 店铺模块配置：dxt，更多店铺（fsg/zds）后续在此并列新增
-# 说明：上游登录字段 userName 即手机号
-# 账号/密码可直接填固定值，也可用环境变量覆盖（Linux 下在 start.sh 里 export DXT_USERNAME / DXT_PASSWORD 即可）
+# ===== 商城平台账号（登录用；密码建议走环境变量，不要提交到仓库）=====
 dxt:
-  base-url: https://ch.miro13141927.com/api
+  base-url: ${DXT_BASE_URL:https://ch.miro13141927.com/api}
   username: ${DXT_USERNAME:13155870330}
   password: ${DXT_PASSWORD:HMCLH123456}
-  work-dir: ./data/dianpu/dxt
+  work-dir: ./data/shangcheng/dxt
+
+fsg:
+  base-url: ${FSG_BASE_URL:https://ats.lanjingads.com}
+  username: ${FSG_USERNAME:crmhgp}
+  password: ${FSG_PASSWORD:HMCLH123456}
+  rid: ${FSG_RID:147}
+  work-dir: ./data/shangcheng/fsg
+
+zds:
+  base-url: ${ZDS_BASE_URL:https://api.subsidy.product.fudai.life}
+  username: ${ZDS_USERNAME:13155870330}
+  password: ${ZDS_PASSWORD:HMCLH123456}
+  from-uid: ${ZDS_FROM_UID:w5g5wr74gn}
+  work-dir: ./data/shangcheng/zds
+
+# BPS 商城（bpsheab）：只做选品接入（商家管理 → shop 表 market=bps），无验证码登录
+bps:
+  base-url: ${BPS_BASE_URL:https://api.bpshe.com/}
+  username: ${BPS_USERNAME:2234567890}
+  password: ${BPS_PASSWORD:123456}
+  work-dir: ./data/shangcheng/bps
+
+# 选品后台（/xgcp.html）：独立入口密码，只放行 BPS 商城 + 地址库
+xgcp:
+  password: ${XGCP_PASSWORD:654321}
 
 logging:
   level:
     com.createpic: info
     com.jihuapic: info
-    com.dianpu: info

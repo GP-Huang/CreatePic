@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>状态管理 - 乐诚管理系统</title>
+<link rel="stylesheet" href="/lcms/style.css">
+</head>
+<body>
+<div id="nav"></div>
+<div class="wrap" style="padding-top:16px">
+  <div class="card">
+    <h2>🏷️ 跟单状态</h2>
+    <div class="search-bar" style="margin-bottom:0">
+      <input type="text" id="newName" placeholder="输入新状态名">
+      <button class="btn" onclick="add()">＋ 添加</button>
+    </div>
+    <div class="list" id="list" style="margin-top:14px"></div>
+  </div>
+</div>
+
+<script src="/lcms/common.js"></script>
+<script>
+renderNav('status');
+
+async function load() {
+  const r = await apiGet(API_BASE + '/status/list');
+  const list = r.ok ? r.data : [];
+  const el = document.getElementById('list');
+  if (!list.length) {
+    el.innerHTML = '<div class="empty">暂无状态</div>';
+    return;
+  }
+  el.innerHTML = list.map(s =>
+    '<div class="item"><div class="item-top"><div class="item-main">' +
+    '<div class="item-title"><span class="badge acc">' + esc(s.name) + '</span></div></div>' +
+    '<div class="item-ops"><button class="btn ghost sm" onclick="edit(' + s.id + ', this)">编辑</button>' +
+    '<button class="btn danger sm" onclick="del(' + s.id + ')">删除</button></div>' +
+    '</div></div>'
+  ).join('');
+}
+
+async function add() {
+  const name = document.getElementById('newName').value.trim();
+  if (!name) { toast('请输入状态名', false); return; }
+  const r = await apiPost(API_BASE + '/status/save', { name: name });
+  if (r.ok) { toast('已添加'); document.getElementById('newName').value = ''; load(); }
+  else { toast(r.msg || '添加失败', false); }
+}
+
+async function edit(id, btn) {
+  const item = btn.closest('.item');
+  const title = item.querySelector('.item-title');
+  const old = title.textContent;
+  const newName = prompt('修改状态名：', old);
+  if (newName === null || !newName.trim()) return;
+  const r = await apiPost(API_BASE + '/status/save', { id: id, name: newName.trim() });
+  if (r.ok) { toast('已修改'); load(); } else { toast(r.msg || '修改失败', false); }
+}
+
+async function del(id) {
+  if (!confirm('确认删除该状态？删除后订单中的该状态将不再可选。')) return;
+  const r = await apiPost(API_BASE + '/status/delete?id=' + id);
+  if (r.ok) { toast('已删除'); load(); } else { toast(r.msg || '删除失败', false); }
+}
+
+load();
+</script>
+</body>
+</html>

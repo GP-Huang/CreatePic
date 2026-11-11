@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>订单管理 - 乐诚管理系统</title>
+<link rel="stylesheet" href="/lcms/style.css">
+<style>
+  /* 显示字段弹窗里的复选框（全局 input{width:100%} 会把它撑满，必须显式还原） */
+  .chk-field{display:flex;align-items:center;gap:9px;padding:6px 2px;font-size:13.5px;font-weight:400;margin:0;cursor:pointer;}
+  .chk-field input[type=checkbox]{width:15px;height:15px;min-width:15px;flex:0 0 auto;margin:0;padding:0;}
+  .chk-field span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+</style>
+</head>
+<body>
+<div id="nav"></div>
+<div class="wrap" style="padding-top:16px">
+  <div class="btn-row" style="margin-top:0;margin-bottom:14px">
+    <button class="btn" onclick="openAdd()">＋ 新增</button>
+    <button class="btn ghost" onclick="exportExcel()">📤 导出</button>
+    <button class="btn ghost" onclick="openColModal()">⚙ 显示字段</button>
+    <div style="display:flex;align-items:center;gap:8px;margin-left:auto;">
+      <input id="orderSearch" type="text" placeholder="搜索订单号/快递单号/扫码单号/产品/跟单员/账号编号"
+             style="width:320px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;outline:none;background:#fff;"
+             oninput="applyFilters()">
+      <button class="btn ghost" onclick="clearAllFilters()">清空筛选</button>
+    </div>
+  </div>
+  <div id="filterInfo" style="display:none;margin:0 0 10px;padding:8px 12px;background:#fff8e6;border:1px solid #ffe2a8;border-radius:10px;font-size:12.5px;color:#8a6100;line-height:1.8"></div>
+  <div class="table-wrap">
+    <table class="acct-table">
+      <thead>
+        <tr id="colRow"></tr>
+        <tr id="filterRow"></tr>
+      </thead>
+      <tbody id="orderBody"></tbody>
+    </table>
+  </div>
+  <div class="pager" id="pager"></div>
+</div>
+
+<!-- 编辑弹窗 -->
+<div class="modal" id="editModal">
+  <div class="modal-card">
+    <h3 id="modalTitle">新增订单</h3>
+    <div class="sub2">订单跟单信息</div>
+    <div class="form-grid">
+      <div><label>关联账号</label><select id="f_accountId"><option value="">选择账号</option></select></div>
+      <div><label>订单号 <span style="color:#888">(填写即记录下单时间)</span></label><input id="f_orderNo" placeholder="订单号"></div>
+      <div><label class="req">跟单状态</label><select id="f_status"><option value="">请选择</option></select></div>
+      <div><label id="followLabel">跟单系统 <span style="color:#888">(已跟单必填)</span></label><select id="f_followSystem"><option value="">选择系统</option></select></div>
+      <div><label>产品 <span style="color:#888">(可选)</span></label><input id="f_product" list="productList" placeholder="选择或输入产品"><datalist id="productList"></datalist></div>
+      <div><label>快递单号</label><input id="f_expressNo" placeholder="快递单号"></div>
+      <div class="full"><label>快递地址</label><input id="f_expressAddress" placeholder="快递地址"></div>
+      <div><label id="changeLabel">是否改地址 <span style="color:#888">(有单号必填)</span></label>
+        <select id="f_addressChanged"><option value="">请选择</option><option value="是">是</option><option value="否">否</option></select>
+      </div>
+      <div><label>改地址处理方式 <span style="color:#888">(选「是」必填)</span></label>
+        <select id="f_addressChangeResult"><option value="">请选择</option><option value="商家不支持修改, 已联系快递公司">商家不支持修改, 已联系快递公司</option><option value="商家同意修改, 已提交申请">商家同意修改, 已提交申请</option></select>
+      </div>
+      <div><label id="noChangeLabel">未改地址原因 <span style="color:#888">(未改必填)</span></label><input id="f_noChangeAddressReason" placeholder="未改地址原因"></div>
+      <div><label>是否取件 <span style="color:#888">(可填可不填)</span></label>
+        <select id="f_pickedUp"><option value="">请选择</option><option value="是">是</option><option value="否">否</option></select>
+      </div>
+      <div><label>是否到货</label>
+        <select id="f_arrived"><option value="">请选择</option><option value="是">是</option><option value="否">否</option></select>
+      </div>
+      <div><label>快递在途状态</label><input id="f_expressStatus" placeholder="快递在途状态"></div>
+      <div><label>跟单员</label><select id="f_follower"><option value="">选择人员</option></select></div>
+      <div><label>付款人</label><input id="f_payer" placeholder="付款人"></div>
+      <div><label>返利金额</label><input id="f_rebateAmount" placeholder="返利金额" inputmode="decimal"></div>
+      <div><label>返利百分比</label><input id="f_rebateRate" placeholder="如 5% 或 0.05"></div>
+      <div><label>实付金额</label><input id="f_payAmount" placeholder="实付金额" inputmode="decimal"></div>
+      <div><label>快递时间</label><input id="f_expressTime" placeholder="yyyy-MM-dd HH:mm:ss"></div>
+      <div><label>无单号原因</label><input id="f_noExpressReason" placeholder="没有快递单号的原因"></div>
+      <div><label>无单号时间</label><input id="f_noExpressTime" placeholder="yyyy-MM-dd HH:mm:ss"></div>
+      <div><label>扫码单号</label><input id="f_scanExpressNo" placeholder="扫码得到的快递单号"></div>
+      <div><label>取件码</label><input id="f_pickupCode" placeholder="取件码"></div>
+      <div><label>到货备注</label><input id="f_arrivedRemark" placeholder="到货备注"></div>
+      <div><label>到货确认时间</label><input id="f_arrivedCheckTime" placeholder="上次确认未到货的时间"></div>
+      <div><label>到货图片（文件名）</label><input id="f_arrivedImage" placeholder="上传后的文件名"></div>
+      <div class="full"><label>入库扫码图片 <span style="color:#888">(库管扫码留证，只读)</span></label>
+        <div id="f_scanImageBox" style="font-size:13px;color:#6b7186;padding:4px 0">—</div>
+      </div>
+      <div><label>是否退款</label><select id="f_isRefunded"><option value="">未填</option><option value="0">不退款</option><option value="1">已退款</option></select></div>
+      <div><label>下单时间</label><input id="f_orderTime" placeholder="自动生成" readonly style="background:#f2f3f8"></div>
+    </div>
+    <div class="btn-row">
+      <button class="btn ghost" onclick="closeModal('editModal')">取消</button>
+      <button class="btn" onclick="save()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 选择显示字段（弹窗由 /lcms/cols.js 动态生成） -->
+
+<script src="/lcms/common.js"></script>
+<script src="/lcms/cols.js"></script>
+<script>
+renderNav('order');
+
+let options = null;
+let editId = null;
+let allOrders = [];
+let filteredOrders = [];
+let currentPage = 1;
+const PAGE_SIZE = 50;
+let accountNames = {};
+
+const COLS = [
+  { key: 'account', column: 'account_id', label: '关联账号', text: true },
+  { key: 'orderNo', label: '订单号', text: true },
+  { key: 'status', label: '跟单状态', statusSel: true },
+  { key: 'followSystem', label: '跟单系统', text: true },
+  { key: 'product', label: '产品', text: true, clip: true },
+  { key: 'expressNo', label: '快递单号', text: true },
+  { key: 'expressAddress', label: '快递地址', text: true, clip: true },
+  { key: 'addressChanged', label: '是否改地址', yn: true },
+  { key: 'addressChangeResult', label: '改地址处理方式', text: true, clip: true },
+  { key: 'noChangeAddressReason', label: '未改地址原因', text: true, clip: true },
+  { key: 'pickedUp', label: '是否取件', yn: true },
+  { key: 'arrived', label: '是否到货', yn: true },
+  { key: 'expressStatus', label: '快递在途状态', text: true },
+  { key: 'follower', label: '跟单员', text: true },
+  { key: 'payer', label: '付款人', text: true },
+  { key: 'rebateAmount', label: '返利金额', text: true },
+  { key: 'rebateRate', label: '返利百分比', text: true },
+  { key: 'orderTime', label: '下单时间', text: true },
+  { key: 'payAmount', label: '实付金额', text: true },
+  { key: 'expressTime', label: '快递时间', text: true },
+  { key: 'noExpressReason', label: '无单号原因', text: true, clip: true },
+  { key: 'noExpressTime', label: '无单号时间', text: true },
+  { key: 'scanExpressNo', label: '扫码单号', text: true },
+  { key: 'scanExpressNoTime', label: '入库时间', text: true },
+  { key: 'pickupCode', label: '取件码', text: true },
+  { key: 'arrivedRemark', label: '到货备注', text: true, clip: true },
+  { key: 'arrivedCheckTime', label: '到货确认时间', text: true },
+  { key: 'arrivedImage', label: '到货图片', img: true },
+  { key: 'scanImage', label: '入库扫码图片', img: true },
+  { key: 'isRefunded', label: '是否退款', refund: true }
+];
+
+async function loadOptions() {
+  const r = await apiGet(API_BASE + '/order/options');
+  options = r.ok ? r.data : null;
+  if (!options) return;
+  // 账号
+  document.getElementById('f_accountId').innerHTML =
+    '<option value="">选择账号</option>' + options.accounts.map(a =>
+      '<option value="' + a.id + '">' + esc(a.douyinNo || a.user || ('#' + a.id)) + '</option>').join('');
+  // 状态
+  const st = document.getElementById('f_status');
+  st.innerHTML = '<option value="">请选择</option>' + options.statuses.map(s =>
+    '<option value="' + esc(s) + '">' + esc(s) + '</option>').join('');
+  // 跟单系统
+  document.getElementById('f_followSystem').innerHTML =
+    '<option value="">选择系统</option>' + options.systems.map(s =>
+      '<option value="' + esc(s) + '">' + esc(s) + '</option>').join('');
+  // 人员
+  document.getElementById('f_follower').innerHTML =
+    '<option value="">选择人员</option>' + options.persons.map(p =>
+      '<option value="' + esc(p.name) + '">' + esc(p.name) + (p.position ? '（' + esc(p.position) + '）' : '') + '</option>').join('');
+}
+
+function refreshProducts() {
+  const sys = document.getElementById('f_followSystem').value;
+  const products = (options && options.productsBySystem && options.productsBySystem[sys]) || [];
+  document.getElementById('productList').innerHTML = products.map(p =>
+    '<option value="' + esc(p) + '"></option>').join('');
+}
+document.getElementById('f_followSystem').addEventListener('change', refreshProducts);
+
+function openAdd() {
+  editId = null;
+  document.getElementById('modalTitle').textContent = '新增订单';
+  ['f_orderNo','f_expressNo','f_expressAddress','f_noChangeAddressReason','f_expressStatus','f_payer','f_rebateAmount','f_rebateRate','f_orderTime',
+   'f_payAmount','f_expressTime','f_noExpressReason','f_noExpressTime','f_scanExpressNo','f_pickupCode','f_arrivedRemark','f_arrivedCheckTime','f_arrivedImage','f_isRefunded'].forEach(id =>
+    document.getElementById(id).value = '');
+  ['f_accountId','f_status','f_followSystem','f_product','f_addressChanged','f_addressChangeResult','f_pickedUp','f_arrived','f_follower'].forEach(id =>
+    document.getElementById(id).value = '');
+  renderScanImage('');
+  openModal('editModal');
+}
+
+/* ==================== 显示字段（服务端配置 lcms_column_config） ==================== */
+let COLS_ALL = COLS;
+
+function applyColConfig() {
+  COLS_ALL = LcmsCols.merged('order', COLS);
+}
+
+function visCols() {
+  return COLS_ALL.filter(c => c.show);
+}
+
+function openColModal() {
+  LcmsCols.openModal('order', COLS_ALL, () => {
+    applyColConfig();
+    buildTable();
+    renderPage();
+    toast('已保存');
+  });
+}
+
+function buildTable() {
+  const colRow = document.getElementById('colRow');
+  const filterRow = document.getElementById('filterRow');
+  let colHtml = '', filterHtml = '';
+  visCols().forEach(c => {
+    colHtml += '<th>' + esc(c.label) + '</th>';
+    if (c.text) {
+      filterHtml += '<th><input data-k="' + c.key + '" placeholder="' + esc(c.label) + '" title="按「' + esc(c.label) + '」包含匹配"></th>';
+    } else if (c.refund) {
+      filterHtml += '<th><select data-k="' + c.key + '">' +
+        '<option value="">全部</option><option value="_empty_">未填</option>' +
+        '<option value="0">不退款</option><option value="1">已退款</option></select></th>';
+    } else if (c.statusSel) {
+      const statuses = (options && options.statuses) || [];
+      filterHtml += '<th><select data-k="' + c.key + '"><option value="">全部</option>' +
+        statuses.map(s => '<option value="' + esc(s) + '">' + esc(s) + '</option>').join('') +
+        '<option value="_empty_">未填</option></select></th>';
+    } else if (c.yn) {
+      filterHtml += '<th><select data-k="' + c.key + '"><option value="">全部</option><option value="是">是</option><option value="否">否</option><option value="_empty_">未填</option></select></th>';
+    } else {
+      filterHtml += '<th></th>';
+    }
+  });
+  colHtml += '<th>操作</th>';
+  filterHtml += '<th></th>';
+  colRow.innerHTML = colHtml;
+  filterRow.innerHTML = filterHtml;
+  filterRow.querySelectorAll('input,select').forEach(el => {
+    el.addEventListener('input', applyFilters);
+    el.addEventListener('change', applyFilters);
+  });
+}
+
+function readFilters() {
+  const f = {};
+  COLS_ALL.forEach(c => {
+    const el = document.querySelector('[data-k="' + c.key + '"]');
+    f[c.key] = el ? el.value.trim() : '';
+  });
+  return f;
+}
+
+/** 导出用的筛选（只取页面原有字段） */
+function readFiltersForExport() {
+  const f = {};
+  COLS.forEach(c => {
+    const el = document.querySelector('[data-k="' + c.key + '"]');
+    f[c.key] = el ? el.value.trim() : '';
+  });
+  return f;
+}
+
+function matchAll(o, f) {
+  // 全局搜索（空格分隔多个关键词，AND），不参与列筛选
+  const kw = (document.getElementById('orderSearch')?.value || '').trim().toLowerCase();
+  if (kw) {
+    const hay = [
+      o.orderNo, o.expressNo, o.scanExpressNo, o.product, o.follower, o.payer, o.status,
+      o.expressAddress, o.noChangeAddressReason, o.addressChangeResult, o.refundRemark,
+      accountNames[o.accountId]
+    ].map(v => (v == null ? '' : String(v))).join('\n').toLowerCase();
+    if (!kw.split(/\s+/).every(k => hay.includes(k))) return false;
+  }
+  for (const c of COLS_ALL) {
+    const v = f[c.key];
+    if (!v) continue;
+    const raw = c.key === 'account' ? (accountNames[o.accountId] || '')
+      : (o[c.key] == null ? '' : String(o[c.key]));
+    if (c.text || c.generic) {
+      if (!raw.toLowerCase().includes(v.toLowerCase())) return false;
+    } else if (c.statusSel || c.yn) {
+      if (v === '_empty_') { if (o[c.key]) return false; }
+      else if (o[c.key] !== v) return false;
+    } else if (c.refund) {
+      const rv = (o.isRefunded === null || o.isRefunded === undefined) ? '' : String(o.isRefunded);
+      if (v === '_empty_') { if (rv !== '') return false; }
+      else if (rv !== v) return false;
+    }
+  }
+  return true;
+}
+
+function applyFilters() {
+  filteredOrders = allOrders.filter(o => matchAll(o, readFilters()));
+  currentPage = 1;
+  renderPage();
+  renderFilterInfo();
+}
+
+/** 当前生效的筛选条件（列筛选 + 全局搜索） */
+function activeFilterTexts() {
+  const list = [];
+  const kw = (document.getElementById('orderSearch')?.value || '').trim();
+  if (kw) list.push('搜索「' + kw + '」');
+  COLS_ALL.forEach(c => {
+    if (!c.show) return;
+    const el = document.querySelector('[data-k="' + c.key + '"]');
+    if (!el) return;
+    const v = String(el.value || '').trim();
+    if (!v) return;
+    list.push((c.label || c.key) + ' = ' + (v === '_empty_' ? '未填' : v));
+  });
+  return list;
+}
+
+function renderFilterInfo() {
+  const box = document.getElementById('filterInfo');
+  if (!box) return;
+  const list = activeFilterTexts();
+  if (!list.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  box.style.display = 'block';
+  box.innerHTML = '当前筛选：<b>' + esc(list.join('　＋　')) + '</b>' +
+    '　（共 ' + filteredOrders.length + ' 条）' +
+    '　<a href="javascript:clearAllFilters()" style="color:#b26a00;font-weight:700">清空全部筛选</a>';
+}
+
+/** 一键清空：全局搜索框 + 所有列筛选 */
+function clearAllFilters() {
+  const el = document.getElementById('orderSearch');
+  if (el) el.value = '';
+  document.querySelectorAll('#filterRow [data-k]').forEach(x => { x.value = ''; });
+  applyFilters();
+}
+
+function renderPage() {
+  const total = filteredOrders.length;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  if (currentPage > totalPages) currentPage = totalPages;
+  const start = (currentPage - 1) * PAGE_SIZE;
+  renderBody(filteredOrders.slice(start, start + PAGE_SIZE));
+  renderPager(total, totalPages);
+}
+
+function renderPager(total, totalPages) {
+  document.getElementById('pager').innerHTML =
+    '<button class="btn ghost sm" onclick="goPage(' + (currentPage - 1) + ')"' + (currentPage <= 1 ? ' disabled' : '') + '>‹ 上一页</button>' +
+    '<span class="page-info">第 ' + currentPage + ' / ' + totalPages + ' 页 · 共 ' + total + ' 条</span>' +
+    '<button class="btn ghost sm" onclick="goPage(' + (currentPage + 1) + ')"' + (currentPage >= totalPages ? ' disabled' : '') + '>下一页 ›</button>';
+}
+
+function goPage(p) {
+  const totalPages = Math.max(1, Math.ceil(filteredOrders.length / PAGE_SIZE));
+  if (p < 1 || p > totalPages) return;
+  currentPage = p;
+  renderPage();
+}
+
+function cellHtml(o, c) {
+  if (c.key === 'account') return esc(accountNames[o.accountId] || '');
+  if (c.key === 'status') return o.status ? '<span class="badge ' + statusColor(o.status) + '">' + esc(o.status) + '</span>' : '';
+  if (c.key === 'expressNo') return o.expressNo ? '<a href="/kuaidi/index.html" target="_blank">' + esc(o.expressNo) + '</a>' : '';
+  if (c.key === 'isRefunded') {
+    const rv = (o.isRefunded === null || o.isRefunded === undefined) ? '' : String(o.isRefunded);
+    if (rv === '1') return '<span class="badge err">已退款</span>';
+    if (rv === '0') return '<span class="badge ok">不退款</span>';
+    return '<span class="badge muted">未填</span>';
+  }
+  if (c.img) {
+    const fileName = o[c.key];
+    if (!fileName) return '<span style="color:#c3c7d4">—</span>';
+    const full = API_BASE + '/file/' + encodeURIComponent(fileName);
+    // 列表只加载缩略图，点开看原图；缩略图失败自动回原图
+    return '<img class="thumb" src="/api/lcms/thumb?w=80&src=' + encodeURIComponent(full) + '"' +
+      ' data-full="' + esc(full) + '"' +
+      ' onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src=this.dataset.full;}"' +
+      ' onclick="window.open(this.dataset.full)">';
+  }
+  const text = esc(o[c.key] == null ? '' : o[c.key]);
+  if (c.clip && text) return '<span class="cell-clip" onclick="lcmsShowFullText(this.textContent)">' + text + '</span>';
+  return text;
+}
+
+function renderBody(rows) {
+  const body = document.getElementById('orderBody');
+  const cols = visCols();
+  if (!rows.length) {
+    const msg = allOrders.length ? '无匹配数据' : '暂无订单';
+    body.innerHTML = '<tr><td colspan="' + (cols.length + 1) + '" class="empty">' + msg + '</td></tr>';
+    return;
+  }
+  body.innerHTML = rows.map(o => {
+    let tds = '';
+    cols.forEach(c => { tds += '<td>' + cellHtml(o, c) + '</td>'; });
+    tds += '<td style="white-space:nowrap"><button class="btn ghost sm" onclick="edit(' + o.id + ')">编辑</button> ' +
+      '<button class="btn danger sm" onclick="del(' + o.id + ')">删除</button></td>';
+    return '<tr>' + tds + '</tr>';
+  }).join('');
+}
+
+async function loadAll() {
+  const [or, ac] = await Promise.all([
+    apiGet(API_BASE + '/order/list'),
+    apiGet(API_BASE + '/account/list')
+  ]);
+  allOrders = or.ok ? or.data : [];
+  accountNames = {};
+  (ac.ok ? ac.data : []).forEach(a => {
+    // 「关联账号/账号编号」列显示 lcms_account.account_no，没有则退回抖音号、使用人
+    accountNames[a.id] = a.accountNo || a.douyinNo || a.user || ('#' + a.id);
+  });
+  applyFilters();
+}
+
+async function exportExcel() {
+  const cols = await pickExportColumns('lcms_order');
+  if (!cols) return;
+  let r;
+  try {
+    r = await fetch(API_BASE + '/order/export', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(Object.assign({}, readFiltersForExport(), { columns: cols }))
+    });
+  } catch (e) {
+    toast('导出失败：' + e.message, false);
+    return;
+  }
+  if (!r.ok) {
+    let msg = '导出失败';
+    try { const j = await r.json(); if (j && (j.msg || j.error)) msg = j.msg || j.error; } catch (e) {}
+    toast(msg, false);
+    return;
+  }
+  const blob = await r.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = '订单导出.xlsx';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  toast('已导出 ' + filteredOrders.length + ' 条 / ' + cols.length + ' 个字段');
+}
+
+async function init() {
+  await loadOptions();
+  try { await LcmsCols.load('order'); applyColConfig(); } catch (e) { /* 用页面默认列 */ }
+  buildTable();
+  await loadAll();
+}
+
+function edit(id) {
+  const o = allOrders.find(x => x.id === id);
+  if (!o) return;
+  editId = id;
+  document.getElementById('modalTitle').textContent = '编辑订单';
+    document.getElementById('f_accountId').value = o.accountId || '';
+    document.getElementById('f_orderNo').value = o.orderNo || '';
+    document.getElementById('f_status').value = o.status || '';
+    document.getElementById('f_followSystem').value = o.followSystem || '';
+    refreshProducts();
+    document.getElementById('f_product').value = o.product || '';
+    document.getElementById('f_expressNo').value = o.expressNo || '';
+    document.getElementById('f_expressAddress').value = o.expressAddress || '';
+    document.getElementById('f_addressChanged').value = o.addressChanged || '';
+    document.getElementById('f_addressChangeResult').value = o.addressChangeResult || '';
+    document.getElementById('f_noChangeAddressReason').value = o.noChangeAddressReason || '';
+    document.getElementById('f_pickedUp').value = o.pickedUp || '';
+    document.getElementById('f_arrived').value = o.arrived || '';
+    document.getElementById('f_expressStatus').value = o.expressStatus || '';
+    document.getElementById('f_follower').value = o.follower || '';
+    document.getElementById('f_payer').value = o.payer || '';
+    document.getElementById('f_rebateAmount').value = o.rebateAmount || '';
+    document.getElementById('f_rebateRate').value = o.rebateRate || '';
+    document.getElementById('f_payAmount').value = o.payAmount || '';
+    document.getElementById('f_expressTime').value = o.expressTime || '';
+    document.getElementById('f_noExpressReason').value = o.noExpressReason || '';
+    document.getElementById('f_noExpressTime').value = o.noExpressTime || '';
+    document.getElementById('f_scanExpressNo').value = o.scanExpressNo || '';
+    document.getElementById('f_pickupCode').value = o.pickupCode || '';
+    document.getElementById('f_arrivedRemark').value = o.arrivedRemark || '';
+    document.getElementById('f_arrivedCheckTime').value = o.arrivedCheckTime || '';
+    document.getElementById('f_arrivedImage').value = o.arrivedImage || '';
+    document.getElementById('f_isRefunded').value = (o.isRefunded === null || o.isRefunded === undefined) ? '' : String(o.isRefunded);
+    document.getElementById('f_orderTime').value = o.orderTime || '';
+    renderScanImage(o.scanImage);
+    openModal('editModal');
+}
+
+/** 入库扫码图片：只读预览（点图看原图） */
+function renderScanImage(name) {
+  const box = document.getElementById('f_scanImageBox');
+  if (!box) return;
+  if (!name) { box.innerHTML = '—'; return; }
+  const full = API_BASE + '/file/' + encodeURIComponent(name);
+  box.innerHTML =
+    '<img class="thumb" src="/api/lcms/thumb?w=200&src=' + encodeURIComponent(full) + '"' +
+    ' data-full="' + esc(full) + '"' +
+    ' onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src=this.dataset.full;}"' +
+    ' onclick="window.open(this.dataset.full)" title="点击看原图">' +
+    '<span style="margin-left:8px;color:#9aa0b4;font-size:12px">' + esc(name) + '</span>';
+}
+
+async function save() {
+  const accountIdVal = document.getElementById('f_accountId').value;
+  const body = {
+    id: editId,
+    accountId: accountIdVal ? Number(accountIdVal) : null,
+    orderNo: document.getElementById('f_orderNo').value.trim(),
+    status: document.getElementById('f_status').value,
+    followSystem: document.getElementById('f_followSystem').value,
+    product: document.getElementById('f_product').value.trim(),
+    expressNo: document.getElementById('f_expressNo').value.trim(),
+    expressAddress: document.getElementById('f_expressAddress').value.trim(),
+    addressChanged: document.getElementById('f_addressChanged').value,
+    addressChangeResult: document.getElementById('f_addressChangeResult').value,
+    noChangeAddressReason: document.getElementById('f_noChangeAddressReason').value.trim(),
+    pickedUp: document.getElementById('f_pickedUp').value,
+    expressStatus: document.getElementById('f_expressStatus').value.trim(),
+    arrived: document.getElementById('f_arrived').value,
+    follower: document.getElementById('f_follower').value,
+    orderTime: document.getElementById('f_orderTime').value.trim(),
+    payer: document.getElementById('f_payer').value.trim(),
+    rebateAmount: document.getElementById('f_rebateAmount').value.trim(),
+    rebateRate: document.getElementById('f_rebateRate').value.trim(),
+    payAmount: document.getElementById('f_payAmount').value.trim(),
+    expressTime: document.getElementById('f_expressTime').value.trim(),
+    noExpressReason: document.getElementById('f_noExpressReason').value.trim(),
+    noExpressTime: document.getElementById('f_noExpressTime').value.trim(),
+    scanExpressNo: document.getElementById('f_scanExpressNo').value.trim(),
+    pickupCode: document.getElementById('f_pickupCode').value.trim(),
+    arrivedRemark: document.getElementById('f_arrivedRemark').value.trim(),
+    arrivedCheckTime: document.getElementById('f_arrivedCheckTime').value.trim(),
+    arrivedImage: document.getElementById('f_arrivedImage').value.trim(),
+    isRefunded: document.getElementById('f_isRefunded').value === '' ? null : Number(document.getElementById('f_isRefunded').value)
+  };
+  const r = await apiPost(API_BASE + '/order/save', body);
+  if (r.ok) {
+    toast('已保存');
+    closeModal('editModal');
+    loadAll();
+  } else {
+    toast(r.msg || '保存失败', false);
+  }
+}
+
+async function del(id) {
+  if (!confirm('确认删除该订单？')) return;
+  const r = await apiPost(API_BASE + '/order/delete?id=' + id);
+  if (r.ok) { toast('已删除'); loadAll(); } else { toast(r.msg || '删除失败', false); }
+}
+
+function statusColor(name) {
+  if (name === '已跟单') return 'ok';
+  if (name === '被退款') return 'err';
+  if (name === '直下商品') return 'warn';
+  if (name === '商城下单') return 'acc';
+  return 'muted';
+}
+
+// 底部固定横向滚动条（与 .table-wrap 双向同步）+ 表格行点击选中加深
+LcmsHBar.bind(document.querySelector('.table-wrap'));
+LcmsRowSelect.bind(document.querySelector('.acct-table'));
+
+init();
+</script>
+</body>
+</html>

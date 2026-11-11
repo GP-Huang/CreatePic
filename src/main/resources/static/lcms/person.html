@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>人员管理 - 乐诚管理系统</title>
+<link rel="stylesheet" href="/lcms/style.css">
+</head>
+<body>
+<div id="nav"></div>
+<div class="wrap" style="padding-top:16px">
+  <div class="search-bar">
+    <input type="text" id="searchInput" placeholder="搜索 姓名 / 简称 / 岗位">
+    <button class="btn" onclick="load()">搜索</button>
+    <button class="btn ghost" onclick="openAdd()">＋ 新增</button>
+  </div>
+  <div class="list" id="list"></div>
+</div>
+
+<!-- 编辑弹窗 -->
+<div class="modal" id="editModal">
+  <div class="modal-card">
+    <h3 id="modalTitle">新增人员</h3>
+    <div class="sub2">人员信息 · 上下级关联（竖线分隔）</div>
+    <div class="form-grid">
+      <div><label class="req">姓名</label><input id="f_name" placeholder="姓名"></div>
+      <div><label>简称（地址名）</label><input id="f_shortName" placeholder="简称"></div>
+      <div class="full"><label class="req">岗位名称</label>
+        <select id="f_position">
+          <option value="">请选择</option>
+          <option value="下单员">下单员</option>
+          <option value="跟单员">跟单员</option>
+          <option value="库管">库管</option>
+          <option value="库房">库房</option>
+          <option value="财务">财务</option>
+        </select>
+      </div>
+      <div class="full"><label>关联上下级 <span style="color:#888">(跟单员选下单员 / 下单员选跟单员，可多选)</span></label>
+        <div id="f_relations" style="max-height:180px;overflow-y:auto;border:1px solid var(--line);border-radius:11px;padding:10px"></div>
+      </div>
+    </div>
+    <div class="btn-row">
+      <button class="btn ghost" onclick="closeModal('editModal')">取消</button>
+      <button class="btn" onclick="save()">保存</button>
+    </div>
+  </div>
+</div>
+
+<script src="/lcms/common.js"></script>
+<script>
+renderNav('person');
+
+let allPersons = [];
+let editId = null;
+let checkedIds = new Set();
+
+async function openAdd() {
+  editId = null;
+  checkedIds = new Set();
+  document.getElementById('modalTitle').textContent = '新增人员';
+  document.getElementById('f_name').value = '';
+  document.getElementById('f_shortName').value = '';
+  document.getElementById('f_position').value = '';
+  renderRelationBox();
+  openModal('editModal');
+}
+
+const POS_ORDER = '下单员';
+const POS_FOLLOW = '跟单员';
+
+/** 当前岗位应该关联的对方岗位：跟单员↔下单员；其它岗位返回 null */
+function expectedRelationPosition() {
+  const pos = document.getElementById('f_position').value;
+  if (pos === POS_FOLLOW) return POS_ORDER;
+  if (pos === POS_ORDER) return POS_FOLLOW;
+  return null;
+}
+
+function relHint(text) {
+  return '<div style="color:#9aa0b4;font-size:13px">' + esc(text) + '</div>';
+}
+
+/** 丢掉与当前岗位不匹配的勾选，返回丢掉的数量 */
+function pruneRelations() {
+  const exp = expectedRelationPosition();
+  let dropped = 0;
+  if (!exp) {
+    dropped = checkedIds.size;
+    checkedIds.clear();
+    return dropped;
+  }
+  Array.from(checkedIds).forEach(id => {
+    const p = allPersons.find(x => String(x.id) === id);
+    if (!p || p.position !== exp) {
+      checkedIds.delete(id);
+      dropped++;
+    }
+  });
+  return dropped;
+}
+
+function renderRelationBox() {
+  const box = document.getElementById('f_relations');
+  const pos = document.getElementById('f_position').value;
+  if (!pos) {
+    box.innerHTML = relHint('请先选择岗位，再选择关联人员');
+    return;
+  }
+  const exp = expectedRelationPosition();
+  if (!exp) {
+    box.innerHTML = relHint('岗位「' + pos + '」无需关联上下级');
+    return;
+  }
+  const others = allPersons.filter(p => p.id !== editId && p.position === exp);
+  if (!others.length) {
+    box.innerHTML = relHint('暂无可关联的' + exp + '，请先新增' + exp);
+    return;
+  }
+  box.innerHTML = others.map(p => {
+    const id = String(p.id);
+    return '<label style="display:flex;align-items:center;gap:8px;margin:4px 0;font-weight:500;color:var(--ink);cursor:pointer">' +
+      '<input type="checkbox" value="' + id + '"' + (checkedIds.has(id) ? ' checked' : '') + '>' +
+      '<span>' + esc(p.name) +
+        (p.shortName ? '<span style="color:#9aa0b4;font-size:12px;margin-left:6px">(' + esc(p.shortName) + ')</span>' : '') +
+        '<span style="color:#9aa0b4;font-size:12px;margin-left:6px">[' + esc(p.position) + ']</span>' +
+      '</span>' +
+      '</label>';
+  }).join('');
+}
+
+async function load() {
+  const kw = document.getElementById('searchInput').value.trim();
+  const r = await apiGet(API_BASE + '/person/list?keyword=' + encodeURIComponent(kw));
+  const list = r.ok ? r.data : [];
+  // 全量用于关联解析与复选框
+  const all = await apiGet(API_BASE + '/person/list');
+  allPersons = all.ok ? all.data : [];
+  const nameMap = {};
+  allPersons.forEach(p => { nameMap[p.id] = p.name; });
+
+  const el = document.getElementById('list');
+  if (!list.length) {
+    el.innerHTML = '<div class="empty">暂无人员，点击「＋ 新增」添加</div>';
+    return;
+  }
+  el.innerHTML = list.map(p => {
+    const posBadge = '<span class="badge ' + posColor(p.position) + '">' + esc(p.position || '未设岗位') + '</span>';
+    let rel = '';
+    if (p.relations) {
+      const names = String(p.relations).split('|').map(id => nameMap[id] || ('#' + id)).filter(Boolean);
+      rel = '<div class="item-desc">关联：' + names.map(esc).join('、') + '</div>';
+    }
+    return '<div class="item"><div class="item-top"><div class="item-main">' +
+      '<div class="item-title">' + esc(p.name) + posBadge +
+      (p.shortName ? '<span class="badge muted">' + esc(p.shortName) + '</span>' : '') + '</div>' +
+      rel + '</div>' +
+      '<div class="item-ops"><button class="btn ghost sm" onclick="edit(' + p.id + ')">编辑</button>' +
+      '<button class="btn danger sm" onclick="del(' + p.id + ')">删除</button></div>' +
+      '</div></div>';
+  }).join('');
+}
+
+function edit(id) {
+  const p = allPersons.find(x => x.id === id);
+  if (!p) return;
+  editId = id;
+  checkedIds = new Set(p.relations ? String(p.relations).split('|').filter(Boolean) : []);
+  document.getElementById('modalTitle').textContent = '编辑人员';
+  document.getElementById('f_name').value = p.name || '';
+  document.getElementById('f_shortName').value = p.shortName || '';
+  document.getElementById('f_position').value = p.position || '';
+  renderRelationBox();
+  openModal('editModal');
+}
+
+async function save() {
+  document.querySelectorAll('#f_relations input[type=checkbox]').forEach(cb => {
+    if (cb.checked) checkedIds.add(cb.value); else checkedIds.delete(cb.value);
+  });
+  const dropped = pruneRelations();
+  if (dropped > 0) toast('已移除 ' + dropped + ' 个岗位不符的关联', false);
+  const body = {
+    id: editId,
+    name: document.getElementById('f_name').value.trim(),
+    shortName: document.getElementById('f_shortName').value.trim(),
+    position: document.getElementById('f_position').value,
+    relations: Array.from(checkedIds).join('|')
+  };
+  const r = await apiPost(API_BASE + '/person/save', body);
+  if (r.ok) {
+    toast('已保存');
+    closeModal('editModal');
+    load();
+  } else {
+    toast(r.msg || '保存失败', false);
+  }
+}
+
+async function del(id) {
+  if (!confirm('确认删除该人员？')) return;
+  const r = await apiPost(API_BASE + '/person/delete?id=' + id);
+  if (r.ok) { toast('已删除'); load(); } else { toast(r.msg || '删除失败', false); }
+}
+
+function posColor(p) {
+  if (p === '下单员') return 'ok';
+  if (p === '跟单员') return 'acc';
+  if (p === '库房') return 'warn';
+  if (p === '财务') return 'err';
+  return 'muted';
+}
+
+// 切换岗位时重算可选关联人员，并清掉岗位不符的勾选
+document.getElementById('f_position').addEventListener('change', () => {
+  const dropped = pruneRelations();
+  renderRelationBox();
+  if (dropped > 0) toast('已移除 ' + dropped + ' 个岗位不符的关联', false);
+});
+
+load();
+</script>
+</body>
+</html>

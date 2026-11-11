@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>dxt</title>
+<style>
+  body { font-family: system-ui, -apple-system, "Microsoft YaHei", sans-serif; background:#f5f6f8; display:flex; justify-content:center; padding-top:60px; margin:0; }
+  .card { background:#fff; border-radius:12px; padding:32px; width:360px; box-shadow:0 4px 24px rgba(0,0,0,.08); }
+  h1 { font-size:20px; margin:0 0 4px; }
+  .sub { color:#888; font-size:13px; margin-bottom:24px; }
+  .row { margin-bottom:16px; }
+  label { display:block; font-size:13px; color:#555; margin-bottom:6px; }
+  .captcha-box { display:flex; gap:12px; align-items:center; }
+  .captcha-img { width:130px; height:46px; border:1px solid #e0e0e0; border-radius:6px; background:#fafafa; display:flex; align-items:center; justify-content:center; cursor:pointer; overflow:hidden; }
+  .captcha-img img { width:100%; height:100%; object-fit:fill; }
+  .captcha-placeholder { color:#bbb; font-size:12px; }
+  input[type=text], input[type=password] { width:100%; box-sizing:border-box; padding:10px 12px; border:1px solid #ddd; border-radius:6px; font-size:14px; }
+  button { cursor:pointer; border:none; border-radius:6px; font-size:14px; padding:10px 14px; }
+  .btn-primary { width:100%; background:#4f6ef2; color:#fff; padding:12px; font-size:15px; }
+  .btn-primary:hover { background:#3f5ce0; }
+  .btn-primary:disabled { background:#a8b4f0; cursor:not-allowed; }
+  .btn-link { background:#eef1ff; color:#4f6ef2; white-space:nowrap; }
+  .status { margin-top:16px; font-size:13px; color:#666; white-space:pre-wrap; word-break:break-all; }
+  .ok { color:#18a058; }
+  .err { color:#d03050; }
+  /* 商家管理接口页 */
+  .hidden { display:none !important; }
+  .mgr { max-width:640px; margin:0 auto; width:100%; }
+  .mgr h1 { font-size:20px; margin:0 0 16px; text-align:center; }
+  .search-bar { display:flex; gap:10px; margin-bottom:16px; }
+  .search-bar input { flex:1; padding:10px 12px; border:1px solid #ddd; border-radius:10px; font-size:14px; outline:none; }
+  .search-bar button { width:auto; padding:10px 18px; background:#4f6ef2; color:#fff; font-size:15px; }
+  .shop-list { display:flex; flex-direction:column; gap:12px; }
+  .shop-row { display:flex; align-items:center; gap:10px; }
+  .shop-info {
+    flex:1; display:flex; align-items:center; gap:12px; padding:14px 16px;
+    background:#fff; border-radius:14px; box-shadow:0 4px 18px rgba(0,0,0,.08); min-width:0;
+  }
+  .shop-name { flex:1; font-size:15px; font-weight:700; color:#20233a; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .shop-rate { font-size:15px; font-weight:900; color:#e05260; white-space:nowrap; }
+  .divider { width:1px; align-self:stretch; background:#e8eaf6; flex-shrink:0; }
+  .op-btn {
+    width:40px; height:40px; border-radius:12px; border:none; cursor:pointer;
+    font-size:20px; font-weight:700; color:#fff; flex-shrink:0; line-height:1;
+  }
+  .op-btn.plus { background:#22a06b; }
+  .op-btn.plus.added { background:#b9c0d4; }
+  .op-btn.minus { background:#e05260; }
+  .empty { text-align:center; color:#9aa0b4; font-size:13px; padding:24px 0; }
+  .shop-count { text-align:center; margin-top:14px; font-size:13px; color:#9aa0b4; }
+  /* 添加店铺弹窗 */
+  .modal { position:fixed; inset:0; background:rgba(0,0,0,.4); display:none; align-items:center; justify-content:center; z-index:99; }
+  .modal.show { display:flex; }
+  .modal-card { background:#fff; border-radius:14px; padding:20px; width:320px; box-shadow:0 8px 30px rgba(0,0,0,.2); }
+  .modal-card h3 { font-size:16px; margin-bottom:6px; word-break:break-all; }
+  .modal-card .sub2 { font-size:12px; color:#888; margin-bottom:14px; }
+  .modal-card select { width:100%; padding:10px; border:1px solid #ddd; border-radius:8px; font-size:14px; margin-bottom:8px; }
+  .btn-link2 { width:auto; padding:8px 12px; background:#eef1ff; color:#4f6ef2; font-size:13px; }
+  .brand-actions { display:flex; gap:8px; margin-bottom:8px; }
+  .btn-danger { background:#fdecec; color:#d03050; }
+  .modal-btns { display:flex; gap:10px; margin-top:14px; }
+  .modal-btns button { flex:1; }
+  .btn-cancel { background:#eee; color:#333; }
+  .btn-confirm { background:#4f6ef2; color:#fff; }
+</style>
+</head>
+<body>
+<div class="card hidden" id="loginView">
+  <h1>dxt登录</h1>
+
+  <div class="row">
+    <label>验证码</label>
+    <div class="captcha-box">
+      <div class="captcha-img" id="captchaBox" title="点击刷新验证码">
+        <span class="captcha-placeholder">点击获取</span>
+      </div>
+      <button class="btn-link" id="refreshBtn" type="button">换一张</button>
+    </div>
+  </div>
+
+  <div class="row">
+    <input type="text" id="code" placeholder="请输入验证码" autocomplete="off">
+  </div>
+
+  <button class="btn-primary" id="loginBtn">登录</button>
+
+  <div class="status" id="status"></div>
+</div>
+
+<div class="mgr hidden" id="mainView">
+  <h1>DXT商家管理</h1>
+  <div class="search-bar">
+    <input type="text" id="searchInput" placeholder="搜索店铺 / 品牌 / 品类" autocomplete="off">
+    <button id="searchBtn">搜索</button>
+  </div>
+  <div class="shop-list" id="shopList"></div>
+  <div class="shop-count" id="shopCount"></div>
+</div>
+
+<div class="modal" id="addModal">
+  <div class="modal-card">
+    <h3 id="modalShopName"></h3>
+    <div class="sub2" id="modalShopRate"></div>
+    <label>品牌</label>
+    <select id="brandSelect"></select>
+    <div class="brand-actions">
+      <button type="button" class="btn-link2" id="addBrandBtn">＋ 添加品牌</button>
+      <button type="button" class="btn-link2 btn-danger" id="deleteBrandBtn">删除品牌</button>
+    </div>
+    <div class="modal-btns">
+      <button type="button" class="btn-cancel" id="cancelBtn">取消</button>
+      <button type="button" class="btn-confirm" id="confirmBtn">确定</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const loginView = document.getElementById('loginView');
+const mainView = document.getElementById('mainView');
+const captchaBox = document.getElementById('captchaBox');
+const refreshBtn = document.getElementById('refreshBtn');
+const codeInput = document.getElementById('code');
+const loginBtn = document.getElementById('loginBtn');
+const statusEl = document.getElementById('status');
+const searchInput = document.getElementById('searchInput');
+const searchBtn = document.getElementById('searchBtn');
+const shopList = document.getElementById('shopList');
+let addedNames = new Set();
+
+function setStatus(text, cls) {
+  statusEl.textContent = text;
+  statusEl.className = 'status ' + (cls || '');
+}
+
+function showLogin() {
+  loginView.classList.remove('hidden');
+  mainView.classList.add('hidden');
+}
+
+function showInterface() {
+  loginView.classList.add('hidden');
+  mainView.classList.remove('hidden');
+}
+
+function renderCaptcha(img) {
+  captchaBox.innerHTML = '<img src="' + img + '" alt="验证码">';
+}
+
+async function fetchCaptcha(quiet) {
+  if (!quiet) setStatus('正在获取验证码…');
+  try {
+    const res = await fetch('/api/dxt/captcha');
+    const data = await res.json();
+    if (!res.ok) {
+      if (!quiet) setStatus(data.error || '获取验证码失败', 'err');
+      return false;
+    }
+    renderCaptcha(data.img);
+    codeInput.value = '';
+    codeInput.focus();
+    if (!quiet) setStatus('请识别图片中的验证码并输入');
+    return true;
+  } catch (e) {
+    if (!quiet) setStatus('网络错误: ' + e.message, 'err');
+    return false;
+  }
+}
+
+async function login() {
+  const code = codeInput.value.trim();
+  if (!code) { setStatus('请输入验证码', 'err'); return; }
+  loginBtn.disabled = true;
+  setStatus('正在登录…');
+  try {
+    const res = await fetch('/api/dxt/login', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({code: code})
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      const err = data.error || '登录失败';
+      await fetchCaptcha(true);
+      setStatus(err, 'err');
+      return;
+    }
+    setStatus('登录成功 ✓', 'ok');
+    showInterface();
+    await loadAddedShops();
+    loadItems('');
+  } catch (e) {
+    setStatus('网络错误: ' + e.message, 'err');
+  } finally {
+    loginBtn.disabled = false;
+  }
+}
+
+async function loadItems(keyword) {
+  shopList.innerHTML = '<div class="empty">加载中…</div>';
+  try {
+    const res = await fetch('/api/dxt/catalog/items?keyword=' + encodeURIComponent(keyword || ''));
+    const data = await res.json();
+    if (!res.ok) {
+      shopList.innerHTML = '<div class="empty">' + esc(data.error || '加载失败') + '</div>';
+      return;
+    }
+    const items = data.items || [];
+    if (!items.length) {
+      shopList.innerHTML = '<div class="empty">暂无商家</div>';
+      document.getElementById('shopCount').textContent = '共 0 个直播间';
+      return;
+    }
+    shopList.innerHTML = '';
+    items.forEach(it => {
+      const row = document.createElement('div');
+      row.className = 'shop-row';
+      row.innerHTML =
+        '<div class="shop-info">' +
+          '<span class="shop-name" title="' + esc(it.shopName) + '">' + esc(it.shopName) + '</span>' +
+          '<span class="divider"></span>' +
+          '<span class="shop-rate">' + (it.commissionRate != null ? it.commissionRate + '%' : '') + '</span>' +
+        '</div>' +
+        '<button class="op-btn plus">+</button>' +
+        '<button class="op-btn minus">−</button>';
+      row.dataset.shareLink = it.shareLink || '';
+      row.dataset.shopName = it.shopName || '';
+      row.dataset.commissionRate = it.commissionRate != null ? it.commissionRate : '';
+      row.dataset.expireTime = it.expireTime || '';
+      shopList.appendChild(row);
+    });
+    renderAddedState();
+    document.getElementById('shopCount').textContent = '共 ' + items.length + ' 个直播间';
+  } catch (e) {
+    shopList.innerHTML = '<div class="empty">网络错误</div>';
+  }
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+async function loadAddedShops() {
+  try {
+    const res = await fetch('/api/dxt/shops');
+    const data = await res.json();
+    addedNames = new Set((data.shops || []).map(s => s.shopName));
+  } catch (e) {
+    addedNames = new Set();
+  }
+}
+
+function renderAddedState() {
+  shopList.querySelectorAll('.shop-row').forEach(row => {
+    const added = addedNames.has(row.dataset.shopName);
+    const plus = row.querySelector('.op-btn.plus');
+    plus.classList.toggle('added', added);
+    plus.textContent = added ? '✓' : '+';
+  });
+}
+
+let currentShop = null;
+// 记住上次选过的品牌：下次打开「添加商家」默认选中它（localStorage，刷新/重开页面也保留）
+const LAST_BRAND_KEY = 'dxt.lastBrand';
+let lastBrand = (() => {
+  try { return localStorage.getItem(LAST_BRAND_KEY) || null; } catch (e) { return null; }
+})();
+
+function rememberBrand(logo) {
+  if (!logo) return;
+  lastBrand = logo;
+  try { localStorage.setItem(LAST_BRAND_KEY, logo); } catch (e) { /* 忽略隐私模式报错 */ }
+}
+
+function openAddModal(row) {
+  currentShop = {
+    shopName: row.dataset.shopName,
+    shareLink: row.dataset.shareLink,
+    commissionRate: row.dataset.commissionRate,
+    expireTime: row.dataset.expireTime
+  };
+  document.getElementById('modalShopName').textContent = currentShop.shopName;
+  let rateSub = currentShop.commissionRate ? '返利率 ' + currentShop.commissionRate + '%' : '';
+  if (currentShop.expireTime) rateSub += (rateSub ? ' · ' : '') + '失效 ' + currentShop.expireTime;
+  document.getElementById('modalShopRate').textContent = rateSub;
+  document.getElementById('addModal').classList.add('show');
+  loadBrands(lastBrand || undefined);
+}
+
+async function loadBrands(selectedLogo) {
+  const sel = document.getElementById('brandSelect');
+  sel.innerHTML = '';
+  try {
+    const res = await fetch('/api/dxt/brands');
+    const data = await res.json();
+    const brands = data.brands || [];
+    brands.sort((a, b) => String(a.logo).localeCompare(String(b.logo), 'zh'));
+    if (!brands.length) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = '暂无品牌，请先添加';
+      sel.appendChild(opt);
+    } else {
+      brands.forEach(b => {
+        const opt = document.createElement('option');
+        opt.value = b.logo;
+        opt.textContent = b.logo;
+        sel.appendChild(opt);
+      });
+    }
+    // 只有品牌确实存在才设值，避免品牌被删后选中项落空
+    if (selectedLogo && brands.some(b => b.logo === selectedLogo)) {
+      sel.value = selectedLogo;
+    } else if (brands.length) {
+      sel.value = brands[0].logo;
+    }
+  } catch (e) {
+    sel.innerHTML = '<option value="">加载失败</option>';
+  }
+}
+
+async function addBrand() {
+  const name = prompt('请输入品牌名字');
+  if (!name || !name.trim()) return;
+  try {
+    const res = await fetch('/api/dxt/brands', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ logo: name.trim() })
+    });
+    const data = await res.json();
+    if (!res.ok) { alert(data.error || '添加品牌失败'); return; }
+    rememberBrand(name.trim());
+    loadBrands(name.trim());
+  } catch (e) {
+    alert('网络错误');
+  }
+}
+
+async function deleteBrand() {
+  const logo = document.getElementById('brandSelect').value;
+  if (!logo) { alert('请选择品牌'); return; }
+  if (!confirm('确定删除品牌「' + logo + '」？该品牌在本商城的所有店铺都会被删除。')) return;
+  try {
+    const res = await fetch('/api/dxt/brands/' + encodeURIComponent(logo), { method: 'DELETE' });
+    const data = await res.json();
+    if (!res.ok) { alert(data.error || '删除失败'); return; }
+    closeModal();
+    await loadAddedShops();
+    loadItems(searchInput.value);
+  } catch (e) {
+    alert('网络错误');
+  }
+}
+
+async function confirmAdd() {
+  const logo = document.getElementById('brandSelect').value;
+  if (!logo) { alert('请选择品牌'); return; }
+  try {
+    const res = await fetch('/api/dxt/shops', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        logo: logo,
+        shopName: currentShop.shopName,
+        shareLink: currentShop.shareLink,
+        expireTime: currentShop.expireTime,
+        commissionRate: currentShop.commissionRate
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) { alert(data.error || '添加失败'); return; }
+    addedNames.add(currentShop.shopName);
+    renderAddedState();
+    rememberBrand(logo);   // 记住本次选择的品牌，下次添加商家默认选中
+    closeModal();
+  } catch (e) {
+    alert('网络错误');
+  }
+}
+
+function closeModal() {
+  document.getElementById('addModal').classList.remove('show');
+  currentShop = null;
+}
+
+async function removeShop(name) {
+  if (!confirm('确定移除该店铺？')) return;
+  try {
+    const res = await fetch('/api/dxt/shops/' + encodeURIComponent(name), { method: 'DELETE' });
+    const data = await res.json();
+    if (!res.ok) { alert(data.error || '移除失败'); return; }
+    addedNames.delete(name);
+    renderAddedState();
+  } catch (e) {
+    alert('网络错误');
+  }
+}
+
+async function init() {
+  try {
+    const res = await fetch('/api/dxt/status');
+    const data = await res.json();
+    if (data.loggedIn) {
+      showInterface();
+      await loadAddedShops();
+      loadItems('');
+    } else {
+      showLogin();
+      fetchCaptcha();
+    }
+  } catch (e) {
+    showLogin();
+    fetchCaptcha();
+  }
+}
+
+captchaBox.addEventListener('click', () => fetchCaptcha());
+refreshBtn.addEventListener('click', () => fetchCaptcha());
+loginBtn.addEventListener('click', login);
+codeInput.addEventListener('keydown', e => { if (e.key === 'Enter') login(); });
+searchBtn.addEventListener('click', () => loadItems(searchInput.value));
+searchInput.addEventListener('keydown', e => { if (e.key === 'Enter') loadItems(searchInput.value); });
+
+shopList.addEventListener('click', e => {
+  const btn = e.target.closest('.op-btn');
+  if (!btn) return;
+  const row = btn.closest('.shop-row');
+  const name = row.dataset.shopName;
+  if (btn.classList.contains('plus')) {
+    openAddModal(row);
+  } else if (btn.classList.contains('minus')) {
+    removeShop(name);
+  }
+});
+
+document.getElementById('cancelBtn').addEventListener('click', closeModal);
+document.getElementById('confirmBtn').addEventListener('click', confirmAdd);
+document.getElementById('addBrandBtn').addEventListener('click', addBrand);
+document.getElementById('deleteBrandBtn').addEventListener('click', deleteBrand);
+
+init();
+</script>
+</body>
+</html>

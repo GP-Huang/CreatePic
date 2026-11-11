@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>返利监控 - 乐诚管理系统</title>
+<link rel="stylesheet" href="/lcms/style.css">
+<style>
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .hint { font-size: 12px; color: #8a90a6; margin-top: 8px; line-height: 1.7; }
+  .hint.warn { color: #b06a00; }
+  .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+  .toolbar input, .toolbar select { width: auto; min-width: 130px; }
+  .delta.up { color: #d3382f; font-weight: 800; }
+  .delta.down { color: #1a9c57; font-weight: 800; }
+  .delta.flat { color: #9aa0b4; }
+  table.data { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.data th, table.data td { padding: 8px 10px; border-bottom: 1px solid #eef0f5; text-align: left; }
+  table.data th { font-size: 12px; color: #8a90a6; font-weight: 700; white-space: nowrap; }
+  table.data tr:hover td { background: #fafbff; }
+  .copy { cursor: pointer; color: #5b5cf0; font-weight: 700; }
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 900px) { .two-col { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div id="nav"></div>
+<div class="wrap" style="padding-top:16px">
+
+  <div class="card">
+    <h2>📈 DXT 选品库返利监控</h2>
+    <div class="toolbar">
+      <label style="font-size:13px;color:#555">快照日</label>
+      <select id="dateSel" onchange="loadAll()"></select>
+      <button class="btn ghost sm" onclick="rebuildMap()">只重建店铺映射</button>
+      <button class="btn sm" onclick="doCrawl()">立即抓取今日快照</button>
+      <span id="crawlTip" class="hint" style="margin:0"></span>
+    </div>
+    <div class="stats" id="stats"></div>
+    <div class="hint" id="logTip"></div>
+  </div>
+
+  <div class="card">
+    <h2>🏬 我的店铺（shop 表 → 快照里的真实品牌）</h2>
+    <div class="hint">店铺名按「完全相同 → 去掉末尾"直播间" → 双向包含」三级匹配；同一店铺命中多个品牌时取商品数最多的那个。</div>
+    <div class="table-wrap" style="margin-top:10px"><table class="data" id="myShops"></table></div>
+    <div id="unmatchedTip"></div>
+  </div>
+
+  <div class="card">
+    <h2>🔄 变动榜（对比上一个快照日）</h2>
+    <div class="two-col">
+      <div>
+        <div class="hint" style="margin-top:0">品牌（最高返利率变动）</div>
+        <div class="table-wrap"><table class="data" id="brandChanges"></table></div>
+      </div>
+      <div>
+        <div class="hint" style="margin-top:0">商品（返利率变动）</div>
+        <div class="table-wrap"><table class="data" id="itemChanges"></table></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>📊 分类大盘</h2>
+    <div class="table-wrap"><table class="data" id="categories"></table></div>
+  </div>
+</div>
+
+<div class="modal" id="brandModal">
+  <div class="modal-card">
+    <h3 id="bmTitle">品牌详情</h3>
+    <div class="sub2" id="bmSub"></div>
+    <canvas id="bmChart" width="600" height="200" style="width:100%;height:200px"></canvas>
+    <div class="table-wrap" style="margin-top:10px"><table class="data" id="bmItems"></table></div>
+    <div class="btn-row"><button class="btn ghost" onclick="closeModal('brandModal')">关闭</button></div>
+  </div>
+</div>
+
+<script src="/lcms/common.js"></script>
+<script>
+renderNav('rebate');
+const API = '/api/rebate/dxt';
+let curDate = '';
+
+async function loadDates() {
+  const r = await apiGet(API + '/dates?limit=60');
+  const sel = document.getElementById('dateSel');
+  if (!r.ok) { sel.innerHTML = '<option>无数据</option>'; return; }
+  sel.innerHTML = (r.data || []).map(d => '<option value="' + d + '">' + d + '</option>').join('')
+    || '<option>无数据</option>';
+  curDate = sel.value;
+}
+
+async function loadAll() {
+  curDate = document.getElementById('dateSel').value || '';
+  const q = curDate ? ('?date=' + encodeURIComponent(curDate)) : '';
+  await Promise.all([loadOverview(q), loadMyShops(q), loadChanges(q)]);
+}
+
+async function loadOverview(q) {
+  const r = await apiGet(API + '/overview' + q);
+  if (!r.ok) {
+    document.getElementById('stats').innerHTML = '';
+    document.getElementById('logTip').innerHTML =
+      '<span class="hint warn">' + esc(r.msg || '加载失败') + '</span>';
+    return;
+  }
+  const d = r.data, o = d.overview || {};
+  document.getElementById('stats').innerHTML =
+    stat(o.itemCount, '商品数') +
+    stat(o.brandCount, '品牌数') +
+    stat(d.mappedShopCount + ' / ' + d.myShopCount, '我的店铺(已对上/总数)') +
+    stat(o.avgRate != null ? o.avgRate + '%' : '-', '平均返利率') +
+    stat(o.maxRate != null ? o.maxRate + '%' : '-', '最高返利率') +
+    stat(o.subsidyItemCount || 0, '有补贴商品');
+  const logs = d.logs || [];
+  const l = logs[0];
+  document.getElementById('logTip').innerHTML = l
+    ? '最近抓取：' + esc(l.statDate) + ' · ' + (l.status === 'ok' ? '✅ 成功' : '❌ 失败') +
+      ' · 商品 ' + (l.itemCount ?? 0) + ' 条 · 品牌 ' + (l.brandCount ?? 0) + ' 个 · 耗时 ' +
+      Math.round((l.elapsedMs || 0) / 1000) + 's · 账号佣金系数 ' + (l.userCommissionFactor ?? '-') +
+      (l.message ? '<br><span class="hint warn">' + esc(l.message) + '</span>' : '')
+    : '<span class="hint warn">还没有快照数据，点右上「立即抓取今日快照」</span>';
+
+  document.getElementById('categories').innerHTML =
+    '<thead><tr><th>分类</th><th>商品数</th><th>品牌数</th><th>最高返利</th><th>均值</th><th>中位</th></tr></thead><tbody>' +
+    (d.categories || []).map(c => '<tr><td>' + esc(c.categoryName) + '</td><td>' + (c.itemCount ?? '') +
+      '</td><td>' + (c.brandCount ?? '') + '</td><td>' + pct(c.maxRate) + '</td><td>' + pct(c.avgRate) +
+      '</td><td>' + pct(c.medianRate) + '</td></tr>').join('') + '</tbody>';
+
+  const um = d.unmatchedShops || [];
+  document.getElementById('unmatchedTip').innerHTML = um.length
+    ? '<div class="hint warn">以下 ' + um.length + ' 个店铺在快照里没匹配到品牌（可能改名/下架）：' +
+      um.map(esc).join('、') + '</div>'
+    : '';
+}
+
+async function loadMyShops(q) {
+  const r = await apiGet(API + '/my-shops' + q);
+  const tb = document.getElementById('myShops');
+  if (!r.ok) { tb.innerHTML = '<tbody><tr><td class="empty">' + esc(r.msg) + '</td></tr></tbody>'; return; }
+  const shops = r.data.shops || [];
+  if (!shops.length) {
+    tb.innerHTML = '<tbody><tr><td class="empty">没有匹配到店铺（先抓快照，或点「只重建店铺映射」）</td></tr></tbody>';
+    return;
+  }
+  tb.innerHTML =
+    '<thead><tr><th>店铺</th><th>上游品牌</th><th>我填的品牌</th><th>匹配</th><th>品牌商品数</th><th>最高返利</th><th>均值</th>' +
+    '<th>对比' + (r.data.prevDate ? '（' + esc(r.data.prevDate) + '）' : '') + '</th><th>Top 商品</th><th></th></tr></thead><tbody>' +
+    shops.map(s => {
+      const delta = (s.maxRate != null && s.prevMaxRate != null) ? (s.maxRate - s.prevMaxRate) : null;
+      const brandCell = s.brandName
+        ? esc(s.brandName) + ' <span class="badge muted">' + esc(s.brandId) + '</span>'
+        : '<span class="badge err">未匹配</span>';
+      return '<tr>' +
+        '<td>' + esc(s.shopName) + '</td>' +
+        '<td>' + brandCell + '</td>' +
+        '<td>' + (s.manualBrand ? esc(s.manualBrand) : '<span class="badge muted">未填</span>') + '</td>' +
+        '<td>' + (s.matchRatio != null ? Math.round(s.matchRatio * 100) + '%' : '-') + '</td>' +
+        '<td>' + (s.itemCount ?? s.brandItemCount ?? '-') + '</td>' +
+        '<td><b>' + pct(s.maxRate) + '</b></td>' +
+        '<td>' + pct(s.avgRate) + '</td>' +
+        '<td>' + deltaHtml(delta) + '</td>' +
+        '<td>' + (s.topItemName ? esc(cut(s.topItemName, 18)) + ' <span class="badge ok">' + pct(s.topRate) + '</span>' : '-') + '</td>' +
+        '<td>' + (s.brandId ? '<button class="btn ghost sm" onclick="openBrand(\'' + esc(s.brandId) + '\',\'' + esc(s.brandName) + '\')">趋势</button>' : '') + '</td>' +
+        '</tr>';
+    }).join('') + '</tbody>';
+}
+
+async function loadChanges(q) {
+  const r = await apiGet(API + '/changes' + (q ? q + '&limit=15' : '?limit=15'));
+  if (!r.ok) {
+    document.getElementById('brandChanges').innerHTML = '<tbody><tr><td class="empty">' + esc(r.msg) + '</td></tr></tbody>';
+    document.getElementById('itemChanges').innerHTML = '';
+    return;
+  }
+  const d = r.data;
+  document.getElementById('brandChanges').innerHTML =
+    '<thead><tr><th>品牌</th><th>今日</th><th>上次</th><th>变动</th><th>我的店</th></tr></thead><tbody>' +
+    ((d.brands || []).map(b => '<tr><td>' + esc(b.brandName) + '</td><td>' + pct(b.maxRate) +
+      '</td><td>' + pct(b.prevMaxRate) + '</td><td>' + deltaHtml(b.delta) +
+      '</td><td>' + (b.myShopCount > 0 ? '<span class="badge acc">' + b.myShopCount + '</span>' : '-') +
+      '</td></tr>').join('') || '<tr><td class="empty" colspan="5">' + esc(d.message || '暂无数据') + '</td></tr>') +
+    '</tbody>';
+  document.getElementById('itemChanges').innerHTML =
+    '<thead><tr><th>商品</th><th>今日</th><th>上次</th><th>变动</th></tr></thead><tbody>' +
+    ((d.items || []).map(i => '<tr><td title="' + esc(i.shopName) + '">' + esc(cut(i.itemName, 16)) +
+      ' <span class="badge muted">' + esc(i.brandName) + '</span></td><td>' + pct(i.rate) +
+      '</td><td>' + pct(i.prevRate) + '</td><td>' + deltaHtml(i.delta) + '</td></tr>').join('') ||
+      '<tr><td class="empty" colspan="4">' + esc(d.message || '暂无数据') + '</td></tr>') +
+    '</tbody>';
+}
+
+async function openBrand(brandId, brandName) {
+  document.getElementById('bmTitle').textContent = brandName || brandId;
+  document.getElementById('bmSub').textContent = '品牌 ID ' + brandId;
+  document.getElementById('bmItems').innerHTML = '<tbody><tr><td class="empty">加载中…</td></tr></tbody>';
+  openModal('brandModal');
+  const [h, it] = await Promise.all([
+    apiGet(API + '/brand/history?brandId=' + encodeURIComponent(brandId) + '&limit=60'),
+    apiGet(API + '/items?brandId=' + encodeURIComponent(brandId) + '&limit=15' + (curDate ? '&date=' + curDate : ''))
+  ]);
+  const hist = (h.ok ? h.data.history : []).slice().reverse();
+  drawChart(document.getElementById('bmChart'), hist);
+  document.getElementById('bmItems').innerHTML =
+    '<thead><tr><th>商品</th><th>返利</th><th>口令</th></tr></thead><tbody>' +
+    ((it.ok ? it.data.items : []).map(x => '<tr><td>' + esc(cut(x.itemName, 22)) +
+      '</td><td><b>' + pct(x.commissionRate) + '</b></td><td>' +
+      (x.shareLink ? '<span class="copy" onclick="copyText(\'' + esc(x.shareLink) + '\')">复制链接</span>' : '-') +
+      '</td></tr>').join('') || '<tr><td class="empty" colspan="3">暂无商品</td></tr>') + '</tbody>';
+}
+
+function drawChart(cv, hist) {
+  const ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height, pad = 28;
+  ctx.clearRect(0, 0, W, H);
+  if (!hist.length) {
+    ctx.fillStyle = '#9aa0b4'; ctx.font = '13px sans-serif';
+    ctx.fillText('暂无历史数据（需要至少两天快照）', 12, H / 2);
+    return;
+  }
+  const vals = hist.map(x => x.maxRate || 0);
+  const max = Math.max(...vals, 1), min = Math.min(...vals, 0);
+  const span = Math.max(max - min, 1);
+  ctx.strokeStyle = '#eef0f5'; ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const y = pad + (H - pad * 2) * i / 4;
+    ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
+  }
+  ctx.strokeStyle = '#5b5cf0'; ctx.lineWidth = 2; ctx.beginPath();
+  hist.forEach((x, i) => {
+    const px = pad + (W - pad * 2) * (hist.length === 1 ? 0.5 : i / (hist.length - 1));
+    const py = H - pad - (H - pad * 2) * ((x.maxRate - min) / span);
+    i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+  });
+  ctx.stroke();
+  ctx.fillStyle = '#8a90a6'; ctx.font = '11px sans-serif';
+  ctx.fillText(max.toFixed(1) + '%', 2, pad);
+  ctx.fillText(min.toFixed(1) + '%', 2, H - pad + 4);
+  ctx.fillText(hist[0].statDate, pad, H - 6);
+  if (hist.length > 1) {
+    const t = hist[hist.length - 1].statDate;
+    ctx.fillText(t, W - pad - ctx.measureText(t).width, H - 6);
+  }
+}
+
+async function doCrawl() {
+  const pwd = prompt('请输入密码（抓取约 30 秒）');
+  if (!pwd) return;
+  const tip = document.getElementById('crawlTip');
+  tip.textContent = '抓取中…请稍候';
+  const r = await apiPost(API + '/snapshot?password=' + encodeURIComponent(pwd), {});
+  tip.textContent = r.ok
+    ? '完成：商品 ' + r.data.itemCount + ' 条 / 品牌 ' + r.data.brandCount + ' 个 / 店铺映射 ' + r.data.shopMappedCount + ' 个'
+    : ('失败：' + (r.msg || '未知错误'));
+  if (r.ok) { await loadDates(); await loadAll(); }
+}
+
+async function rebuildMap() {
+  const pwd = prompt('请输入密码');
+  if (!pwd) return;
+  const r = await apiPost(API + '/map/rebuild?password=' + encodeURIComponent(pwd), {});
+  toast(r.ok ? ('映射完成：' + r.data.mappedShops + ' 个店铺') : (r.msg || '失败'), r.ok);
+  if (r.ok) await loadAll();
+}
+
+function stat(num, label) {
+  return '<div class="stat"><div class="num" style="font-size:20px">' + esc(num ?? '-') +
+    '</div><div class="lbl">' + esc(label) + '</div></div>';
+}
+function pct(v) { return v == null ? '-' : (Math.round(v * 100) / 100) + '%'; }
+function deltaHtml(d) {
+  if (d == null || isNaN(d)) return '<span class="delta flat">-</span>';
+  if (Math.abs(d) < 0.01) return '<span class="delta flat">0</span>';
+  const s = (d > 0 ? '▲ +' : '▼ ') + (Math.round(d * 100) / 100);
+  return '<span class="delta ' + (d > 0 ? 'up' : 'down') + '">' + s + '</span>';
+}
+function cut(s, n) { s = String(s || ''); return s.length > n ? s.slice(0, n) + '…' : s; }
+function copyText(t) {
+  navigator.clipboard.writeText(t).then(() => toast('已复制', true), () => toast('复制失败', false));
+}
+
+(async function init() {
+  await loadDates();
+  await loadAll();
+})();
+</script>
+</body>
+</html>

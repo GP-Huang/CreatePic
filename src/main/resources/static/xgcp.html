@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>选品后台</title>
+<style>
+  :root { --accent:#5b5cf0; --ink:#20233a; --ink2:#6b7186; --line:#e8eaf6; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, "Microsoft YaHei", sans-serif; margin:0;
+         background: linear-gradient(160deg,#f3f4ff 0%,#eef0fe 45%,#e8f1ff 100%); min-height:100vh; color:var(--ink); }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 18px 14px 40px; }
+
+  .head { display:flex; align-items:center; gap:12px; margin-bottom:16px; }
+  .head .logo { width:44px; height:44px; border-radius:12px; background:linear-gradient(135deg,#5b5cf0,#4f8df7);
+                display:flex; align-items:center; justify-content:center; font-size:20px; color:#fff;
+                box-shadow:0 8px 20px rgba(91,92,240,.28); }
+  .head h1 { font-size:20px; margin:0; }
+  .head .sub { font-size:12px; color:var(--ink2); margin-top:2px; }
+
+  .card { background:#fff; border-radius:16px; padding:18px; box-shadow:0 10px 30px rgba(78,84,200,.10);
+          border:1px solid var(--line); margin-bottom:14px; }
+  label { display:block; font-size:13px; color:#555; margin:10px 0 6px; }
+  input[type=password], input[type=text], textarea {
+    width:100%; padding:11px 12px; border:1px solid var(--line); border-radius:10px; font-size:14px;
+    outline:none; background:#fbfbfe; font-family:inherit;
+  }
+  input:focus, textarea:focus { border-color:var(--accent); background:#fff; box-shadow:0 0 0 3px rgba(91,92,240,.12); }
+  button { cursor:pointer; border:none; border-radius:10px; font-size:14px; padding:11px 18px;
+           background:linear-gradient(135deg,#5b5cf0,#4f8df7); color:#fff; font-weight:700; }
+  button:active { transform: scale(.98); }
+  button:disabled { opacity:.6; cursor:not-allowed; }
+
+  .tabs { display:flex; gap:10px; margin-bottom:14px; }
+  .tab { background:#fff; color:var(--ink2); border:1px solid var(--line); border-radius:12px;
+         padding:10px 22px; font-size:14px; font-weight:700; }
+  .tab.active { background:linear-gradient(135deg,#5b5cf0,#4f8df7); color:#fff; border-color:transparent;
+                box-shadow:0 8px 20px rgba(91,92,240,.28); }
+
+  .listHead { display:flex; align-items:center; justify-content:space-between; margin:6px 0 10px; }
+  .listHead .t { font-size:14px; font-weight:800; }
+  .listHead button { padding:7px 14px; font-size:13px; background:#eef1ff; color:#4f6ef2; }
+
+  .row { display:flex; align-items:center; gap:10px; background:#fff; border:1px solid var(--line);
+         border-radius:12px; padding:12px 14px; margin-bottom:10px; }
+  .row .name { font-weight:800; font-size:14px; flex-shrink:0; }
+  .row .addrLine { flex:1; font-size:13px; color:var(--ink2); word-break:break-all; }
+  .row .cnt { font-size:12px; color:#8a90a6; flex-shrink:0; }
+  .row .links a { font-size:13px; color:#e05260; text-decoration:none; font-weight:700; }
+  .empty { text-align:center; color:#9aa0b4; font-size:13px; padding:24px 0; }
+
+  .mallFrame { width:100%; height:calc(100vh - 190px); min-height:520px; border:1px solid var(--line);
+               border-radius:14px; background:#f5f6f8; }
+  .toast { position:fixed; top:18px; left:50%; transform:translateX(-50%); background:#30334d; color:#fff;
+           padding:12px 22px; border-radius:12px; font-size:14px; z-index:999; opacity:0; pointer-events:none;
+           transition:opacity .2s; max-width:88vw; text-align:center; }
+  .toast.show { opacity:1; }
+  .toast.ok { background:#18a058; }
+  .toast.err { background:#d03050; }
+</style>
+</head>
+<body>
+
+<!-- 口令验证 -->
+<div class="wrap" id="gateView">
+  <div class="head">
+    <span class="logo">🛒</span>
+    <div>
+      <h1>选品后台</h1>
+      <div class="sub">请输入访问密码</div>
+    </div>
+  </div>
+  <div class="card" style="max-width:420px">
+    <label>访问密码</label>
+    <input id="gateInput" type="password" placeholder="输入密码" autocomplete="off">
+    <div style="margin-top:14px"><button id="gateBtn">进入</button></div>
+  </div>
+</div>
+
+<!-- 主界面 -->
+<div class="wrap" id="mainView" style="display:none">
+  <div class="head">
+    <span class="logo">🛒</span>
+    <div>
+      <h1>选品后台</h1>
+      <div class="sub">BPS 商城 · 地址库</div>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" id="tabMall">商城管理</button>
+    <button class="tab" id="tabAddr">地址库管理</button>
+  </div>
+
+  <!-- 商城管理：只有 BPS，直接内嵌，无商城列表/返回 -->
+  <div id="mallView">
+    <iframe id="mallFrame" class="mallFrame" src="about:blank" title="BPS 商家管理"></iframe>
+  </div>
+
+  <!-- 地址库管理 -->
+  <div id="addrView" style="display:none">
+    <div class="card">
+      <label>地址（每行一条：姓名:xxx, 地址:xxx；不足 10 个字符的行自动忽略）</label>
+      <textarea id="addrContentInput" rows="9" placeholder="一次性粘贴多行地址，每行一条"></textarea>
+      <div style="margin-top:12px"><button id="addrAddBtn">添加地址</button></div>
+    </div>
+    <div class="listHead">
+      <span class="t">已有地址（次数 = 被使用次数）</span>
+      <button id="addrRefreshBtn">刷新</button>
+    </div>
+    <div id="addrs"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const gateView = document.getElementById('gateView');
+const mainView = document.getElementById('mainView');
+const gateInput = document.getElementById('gateInput');
+const gateBtn = document.getElementById('gateBtn');
+const tabMall = document.getElementById('tabMall');
+const tabAddr = document.getElementById('tabAddr');
+const mallView = document.getElementById('mallView');
+const mallFrame = document.getElementById('mallFrame');
+const addrView = document.getElementById('addrView');
+const addrsEl = document.getElementById('addrs');
+const addrContentInput = document.getElementById('addrContentInput');
+const addrAddBtn = document.getElementById('addrAddBtn');
+const addrRefreshBtn = document.getElementById('addrRefreshBtn');
+
+let toastTimer = null;
+function toast(msg, cls) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (cls ? ' ' + cls : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.className = 'toast'; }, 2200);
+}
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+/* ---------- 口令 ---------- */
+async function gateLogin() {
+  const pwd = gateInput.value.trim();
+  if (!pwd) { toast('请输入密码', 'err'); gateInput.focus(); return; }
+  gateBtn.disabled = true;
+  try {
+    const r = await fetch('/api/xgcp/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: pwd })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { toast(d.error || '密码错误', 'err'); return; }
+    gateInput.value = '';
+    showMain();
+  } catch (e) {
+    toast('网络错误：' + e.message, 'err');
+  } finally {
+    gateBtn.disabled = false;
+  }
+}
+
+function showMain() {
+  gateView.style.display = 'none';
+  mainView.style.display = '';
+  switchTab('mall');
+}
+
+/* ---------- tab 切换 ---------- */
+function switchTab(tab) {
+  const isMall = tab === 'mall';
+  mallView.style.display = isMall ? '' : 'none';
+  addrView.style.display = isMall ? 'none' : '';
+  tabMall.className = 'tab' + (isMall ? ' active' : '');
+  tabAddr.className = 'tab' + (isMall ? '' : ' active');
+  if (isMall) {
+    if (mallFrame.getAttribute('src') !== '/shangcheng/bps') {
+      mallFrame.src = '/shangcheng/bps';
+    }
+  } else {
+    loadAddresses();
+  }
+}
+
+/* ---------- 地址库 ---------- */
+async function loadAddresses() {
+  addrsEl.innerHTML = '<div class="empty">加载中…</div>';
+  try {
+    const r = await fetch('/api/addresses');
+    if (r.status === 403) { addrsEl.innerHTML = '<div class="empty">口令失效，请重新进入</div>'; return; }
+    const list = await r.json();
+    if (!Array.isArray(list) || !list.length) {
+      addrsEl.innerHTML = '<div class="empty">还没有地址，先在上方添加</div>';
+      return;
+    }
+    addrsEl.innerHTML = '';
+    list.forEach(a => {
+      const div = document.createElement('div');
+      div.className = 'row';
+      div.innerHTML =
+        '<span class="name">#' + a.id + '</span>' +
+        '<span class="addrLine">' + esc(a.address || '') + '</span>' +
+        '<span class="cnt">' + (a.count || 0) + ' 次</span>' +
+        '<span class="links"><a href="javascript:void(0)" data-id="' + a.id + '" class="del">删除</a></span>';
+      addrsEl.appendChild(div);
+    });
+  } catch (e) {
+    addrsEl.innerHTML = '<div class="empty">加载失败</div>';
+  }
+}
+
+async function addAddress() {
+  const content = addrContentInput.value;
+  if (!content.trim()) { toast('请粘贴地址', 'err'); return; }
+  try {
+    const r = await fetch('/api/addresses', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ content: content })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok) {
+      toast('已添加 ' + d.added + ' 条', 'ok');
+      addrContentInput.value = '';
+      loadAddresses();
+    } else {
+      toast(d.error || '添加失败', 'err');
+    }
+  } catch (e) {
+    toast('网络错误', 'err');
+  }
+}
+
+async function deleteAddress(id) {
+  if (!confirm('确定删除这条地址？')) return;
+  try {
+    const r = await fetch('/api/addresses/' + id, { method: 'DELETE' });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok) { toast('已删除', 'ok'); loadAddresses(); }
+    else { toast(d.error || '删除失败', 'err'); }
+  } catch (e) {
+    toast('网络错误', 'err');
+  }
+}
+
+/* ---------- 事件 ---------- */
+gateBtn.addEventListener('click', gateLogin);
+gateInput.addEventListener('keydown', e => { if (e.key === 'Enter') gateLogin(); });
+tabMall.addEventListener('click', () => switchTab('mall'));
+tabAddr.addEventListener('click', () => switchTab('addr'));
+addrAddBtn.addEventListener('click', addAddress);
+addrRefreshBtn.addEventListener('click', loadAddresses);
+addrsEl.addEventListener('click', e => {
+  const a = e.target.closest('a.del');
+  if (a) deleteAddress(a.dataset.id);
+});
+
+/* 启动：已通过口令则直接进主界面（同一次会话内刷新不用再输） */
+(async function init() {
+  try {
+    const r = await fetch('/api/xgcp/status');
+    const d = await r.json();
+    if (d.ok) { showMain(); return; }
+  } catch (e) { /* ignore */ }
+  gateView.style.display = '';
+  mainView.style.display = 'none';
+  gateInput.focus();
+})();
+</script>
+</body>
+</html>

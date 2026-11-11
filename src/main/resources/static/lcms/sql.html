@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SQL 执行 - 乐诚管理系统</title>
+<link rel="stylesheet" href="/lcms/style.css">
+<style>
+  /* 结果表横向滚动条：固定在屏幕底部，不用滑到最后一行才拖 */
+  .sql-hbar {
+    position: fixed; left: 0; right: 0; bottom: 0; height: 16px;
+    overflow-x: auto; overflow-y: hidden; background: #fff;
+    border-top: 1px solid var(--line); box-shadow: 0 -2px 8px rgba(78,84,200,.08);
+    z-index: 60; display: none;
+  }
+  .sql-hbar > div { height: 1px; }
+  /* 给固定滚动条留出位置，避免遮住最后一行 */
+  #sqlView { padding-bottom: 22px; }
+</style>
+</head>
+<body>
+<div id="nav"></div>
+<div class="wrap" style="padding-top:16px">
+  <!-- 密码门 -->
+  <div class="card" id="gateView">
+    <h2>🔐 SQL 执行</h2>
+    <div class="sub2">请输入密码进入</div>
+    <input type="password" id="pwdInput" placeholder="密码" autocomplete="off">
+    <button class="btn block" onclick="enterSql()">进入</button>
+  </div>
+
+  <!-- SQL 编辑器 -->
+  <div id="sqlView" class="hidden">
+    <div class="card">
+      <h2>执行 SQL</h2>
+      <textarea id="sqlInput" rows="6" placeholder="输入 SQL"></textarea>
+      <div class="btn-row">
+        <button class="btn" onclick="runSql()">执行</button>
+        <button class="btn ghost" onclick="clearSql()">清空</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>结果</h2>
+      <div id="sqlResult"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 固定底部的横向滚动条（与结果表同步） -->
+<div class="sql-hbar" id="sqlHBar"><div id="sqlHBarInner"></div></div>
+
+<script src="/lcms/common.js"></script>
+<script>
+renderNav('sql');
+
+let pwd = '';
+
+function enterSql() {
+  pwd = document.getElementById('pwdInput').value;
+  if (!pwd) { toast('请输入密码', false); return; }
+  document.getElementById('gateView').classList.add('hidden');
+  document.getElementById('sqlView').classList.remove('hidden');
+}
+
+function resetGate() {
+  pwd = '';
+  document.getElementById('pwdInput').value = '';
+  document.getElementById('sqlView').classList.add('hidden');
+  document.getElementById('gateView').classList.remove('hidden');
+}
+
+function clearSql() {
+  document.getElementById('sqlInput').value = '';
+  document.getElementById('sqlResult').innerHTML = '';
+  hideHBar();
+}
+
+async function runSql() {
+  const sql = document.getElementById('sqlInput').value.trim();
+  if (!sql) { toast('请输入 SQL', false); return; }
+  const r = await apiPost(API_BASE + '/sql/execute', { password: pwd, sql: sql });
+  if (!r.ok) {
+    hideHBar();
+    if (r.msg === '密码错误') {
+      document.getElementById('sqlResult').innerHTML = '<div style="color:#d03050">✖ 密码错误</div>';
+      resetGate();
+      toast('密码错误', false);
+    } else {
+      document.getElementById('sqlResult').innerHTML = '<div style="color:#d03050">✖ ' + esc(r.msg || '执行失败') + '</div>';
+    }
+    return;
+  }
+  const d = r.data;
+  if (d.type === 'query') {
+    renderTable(d.columns, d.rows, d.rowCount);
+  } else {
+    hideHBar();
+    document.getElementById('sqlResult').innerHTML = '<div style="color:#18a058;font-size:14px">✅ 执行成功，影响 ' + d.affected + ' 行</div>';
+  }
+}
+
+/** 单元格原始值（null/undefined → 空串） */
+function cellVal(v) {
+  return (v === null || v === undefined) ? '' : String(v);
+}
+
+function renderTable(columns, rows, rowCount) {
+  const el = document.getElementById('sqlResult');
+  if (!columns || !columns.length) {
+    el.innerHTML = '<div class="empty">查询成功，返回 0 行</div>';
+    return;
+  }
+  let html = '<div style="font-size:12px;color:#888;margin-bottom:8px">共 ' + rowCount + ' 行 · ' + columns.length + ' 个字段</div>';
+  html += '<div class="table-wrap"><table class="acct-table"><thead><tr>';
+  columns.forEach(c => { html += '<th>' + esc(c) + '</th>'; });
+  html += '</tr></thead><tbody>';
+  rows.forEach(row => {
+    html += '<tr>';
+    columns.forEach(c => {
+      const v = cellVal(row[c]);
+      // 单元格最多显示 8 个字，超出截断成省略号，点单元格看该字段全文
+      html += '<td>' + (v.length > 8
+        ? '<span class="cell-clip" onclick="lcmsShowFullText(this.textContent)">' + esc(v) + '</span>'
+        : esc(v)) + '</td>';
+    });
+    html += '</tr>';
+  });
+  html += '</tbody></table></div>';
+  el.innerHTML = html;
+  bindHBar();
+}
+
+/* ==================== 底部固定横向滚动条（与结果表同步） ==================== */
+let hbarEl = null;
+let hbarInner = null;
+let wrapEl = null;
+let hbarSyncing = false;
+
+/** 结果表渲染完后调用：把固定底栏的宽度对齐表格，并互相双向同步滚动位置 */
+function bindHBar() {
+  if (!hbarEl) {
+    hbarEl = document.getElementById('sqlHBar');
+    hbarInner = document.getElementById('sqlHBarInner');
+    hbarEl.addEventListener('scroll', () => {
+      if (hbarSyncing || !wrapEl) return;
+      hbarSyncing = true;
+      wrapEl.scrollLeft = hbarEl.scrollLeft;
+      hbarSyncing = false;
+    });
+  }
+  const box = document.getElementById('sqlResult');
+  const next = box ? box.querySelector('.table-wrap') : null;
+  if (next !== wrapEl) {
+    wrapEl = next;
+    if (wrapEl) {
+      wrapEl.addEventListener('scroll', () => {
+        if (hbarSyncing) return;
+        hbarSyncing = true;
+        hbarEl.scrollLeft = wrapEl.scrollLeft;
+        hbarSyncing = false;
+      });
+    }
+  }
+  syncHBar();
+}
+
+/** 根据表格是否真的有横向溢出，决定显隐并对齐宽度 */
+function syncHBar() {
+  if (!hbarEl) return;
+  if (!wrapEl) { hbarEl.style.display = 'none'; return; }
+  const need = wrapEl.scrollWidth > wrapEl.clientWidth + 2;
+  hbarEl.style.display = need ? 'block' : 'none';
+  if (need) {
+    hbarInner.style.width = wrapEl.scrollWidth + 'px';
+    hbarEl.scrollLeft = wrapEl.scrollLeft;
+  } else {
+    hbarInner.style.width = '0px';
+  }
+}
+
+window.addEventListener('resize', () => { if (wrapEl) syncHBar(); });
+
+/** 没有表格时隐藏固定滚动条 */
+function hideHBar() {
+  wrapEl = null;
+  if (hbarEl) hbarEl.style.display = 'none';
+}
+
+document.getElementById('pwdInput').addEventListener('keydown', e => { if (e.key === 'Enter') enterSql(); });
+document.getElementById('sqlInput').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) runSql(); });
+</script>
+</body>
+</html>

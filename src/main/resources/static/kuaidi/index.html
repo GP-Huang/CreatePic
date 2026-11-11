@@ -74,13 +74,6 @@
     border-radius: 12px; font-size: 15px; font-weight: 700; cursor: pointer;
   }
   .cam-btn:active { background: #f4f5fb; }
-  .cam-overlay {
-    position: fixed; inset: 0; background: rgba(0,0,0,.78); z-index: 999;
-    display: none; align-items: center; justify-content: center; flex-direction: column;
-    gap: 14px; padding: 16px;
-  }
-  .cam-box { width: 100%; max-width: 480px; }
-  .cam-box video { width: 100%; border-radius: 14px; background: #000; }
 
   .toolbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
   .toolbar .t-title { font-size: 15px; font-weight: 900; }
@@ -138,6 +131,20 @@
   }
   .img-modal.show { display: flex; }
   .img-modal img { max-width: 100%; max-height: 88vh; border-radius: 12px; }
+
+  /* 未找到单号：询问是否记录 */
+  .miss-modal {
+    position: fixed; inset: 0; background: rgba(28,30,50,.5); z-index: 1200;
+    display: none; align-items: center; justify-content: center; padding: 20px;
+  }
+  .miss-modal.show { display: flex; }
+  .miss-card { background: #fff; border-radius: 16px; padding: 18px; width: 100%; max-width: 380px; }
+  .miss-card h3 { font-size: 17px; margin-bottom: 8px; }
+  .miss-card .code { font-size: 15px; font-weight: 700; color: var(--ink); word-break: break-all; background: #f7f8fc; border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; }
+  .miss-card .tip { font-size: 13px; color: var(--ink2); line-height: 1.7; margin-bottom: 14px; }
+  .miss-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .miss-acts .btn-primary { margin-top: 0; }
+  .miss-acts .btn-ghost { padding: 15px 0; border: 1px solid var(--line); border-radius: 13px; background: #fff; color: var(--ink2); font-size: 16px; font-weight: 700; cursor: pointer; }
   .back-top {
     position: fixed; right: 18px; bottom: 24px; z-index: 900;
     width: 46px; height: 46px; border: 0; border-radius: 50%;
@@ -176,15 +183,7 @@
       <button id="camBtn" class="cam-btn">📷 拍照/选图扫码</button>
       <button id="liveBtn" class="cam-btn" style="display:none">🎥 实时扫</button>
     </div>
-    <input type="file" id="camInput" accept="image/*" hidden>
     <div id="lastResult" class="last-result"></div>
-  </div>
-
-  <div id="liveOverlay" class="cam-overlay">
-    <div class="cam-box">
-      <video id="liveVideo" playsinline muted></video>
-      <button id="liveStopBtn" class="btn-primary">停止扫描</button>
-    </div>
   </div>
 
   <div class="card">
@@ -213,11 +212,21 @@
   <img id="imgModalImg" alt="预览">
 </div>
 
+<div class="miss-modal" id="missModal">
+  <div class="miss-card">
+    <h3>未找到匹配单号</h3>
+    <div class="code" id="missCode"></div>
+    <div class="tip">F 列里没有这个单号。要把它记录到 H 列末尾（备查）吗？</div>
+    <div class="miss-acts">
+      <button class="btn-ghost" type="button" onclick="closeMiss(false)">不记录</button>
+      <button class="btn-primary" type="button" onclick="closeMiss(true)">记录</button>
+    </div>
+  </div>
+</div>
+
 <button id="backTopBtn" class="back-top" title="回到顶部">↑</button>
 
-<script src="/kuaidi/zxing.js"></script>
-<script src="/kuaidi/zbar-wasm.js"></script>
-<script src="/kuaidi/barcode.js"></script>
+<script src="/scan/scan.js"></script>
 <script>
   const $ = id => document.getElementById(id);
   const input = $('scanInput');
@@ -309,16 +318,34 @@
     $('imgModal').classList.add('show');
   }
 
-  async function doScan() {
+  let pendingMiss = '';   // 待用户确认「是否记录」的单号
+
+  /**
+   * 扫码提交。
+   * recordMiss=false：只探测（命中就入库，未命中只弹窗询问，不写 Excel）
+   * recordMiss=true ：用户确认「记录」后走原来的追加逻辑
+   */
+  async function doScan(recordMiss) {
     const code = input.value.trim();
     if (!code) return;
     try {
       const r = await fetch(API + '/scan', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code })
+        body: JSON.stringify({ code, record: recordMiss ? 'true' : 'false' })
       });
       const d = await r.json();
+      // 未匹配且还没决定要不要记录：弹窗询问，不动输入框/表格
+      if (d && d.needConfirm) {
+        pendingMiss = code;
+        $('missCode').textContent = code;
+        $('missModal').classList.add('show');
+        const lr0 = $('lastResult');
+        lr0.textContent = d.message || ('未找到匹配单号：' + code);
+        lr0.className = 'last-result err';
+        lastRow = null;
+        return;
+      }
       lastRow = d.ok ? d.row : null;
       const cls = d.appended ? 'err' : (d.duplicate ? 'warn' : (d.ok ? 'ok' : 'err'));
       showToast(d.message || '操作完成', cls);
@@ -333,10 +360,24 @@
     input.focus();
   }
 
+  /** 弹窗选择：yes=记录（走原来的追加逻辑），no=放弃 */
+  function closeMiss(yes) {
+    $('missModal').classList.remove('show');
+    const code = pendingMiss;
+    pendingMiss = '';
+    if (!yes) {
+      input.value = '';
+      input.focus();
+      return;
+    }
+    if (code) input.value = code;
+    doScan(true);
+  }
+
   input.addEventListener('keydown', e => {
-    if (e.key === 'Enter') { e.preventDefault(); doScan(); }
+    if (e.key === 'Enter') { e.preventDefault(); doScan(false); }
   });
-  $('submitBtn').addEventListener('click', doScan);
+  $('submitBtn').addEventListener('click', () => doScan(false));
 
   $('toggleDoneBtn').addEventListener('click', () => {
     hideDone = !hideDone;
@@ -389,7 +430,7 @@
     if (!code || handling) return;
     handling = true;
     try {
-      if (liveActive) stopLive();
+      if (Scan.isOpen()) Scan.close();
       input.value = code;
       await doScan();
     } finally {
@@ -397,100 +438,26 @@
     }
   }
 
-  $('camBtn').addEventListener('click', () => $('camInput').click());
-  $('camInput').addEventListener('change', async () => {
-    const f = $('camInput').files[0];
-    if (!f) return;
-    showToast('正在识别条码…', 'ok');
-    try {
-      const code = await BarcodeScanner.decodeImage(f);
-      if (!code) { showToast('没识别到条码，请拍清楚重试', 'err'); }
-      else await onCode(code);
-    } catch (e) {
-      showToast('识别失败，请重拍', 'err');
-    }
-    $('camInput').value = '';
-    input.focus();
+  // 拍照/选图：交给通用扫码组件（识别全在浏览器本地，不上传图片）
+  $('camBtn').addEventListener('click', () => {
+    Scan.pickImage({
+      onCode: (code) => onCode(code),
+      onError: (msg) => showToast(msg, 'err'),
+      onStatus: (msg) => { if (msg) showToast(msg, 'ok'); }
+    });
   });
 
-  // 实时摄像头扫（仅 HTTPS / localhost 安全上下文可用）
-  let liveReader = null, liveStream = null, liveTimer = null, liveActive = false;
-  const liveSupported = !!(window.isSecureContext && navigator.mediaDevices
-    && navigator.mediaDevices.getUserMedia && (BarcodeScanner.hasBarcodeDetector || BarcodeScanner.hasZbarWasm || (window.ZXing && ZXing.BrowserMultiFormatReader)));
-  if (liveSupported) $('liveBtn').style.display = '';
-
-  async function startLive() {
-    try {
-      liveActive = true;
-      $('liveBtn').textContent = '🛑 停止扫';
-      $('liveOverlay').style.display = 'flex';
-      const video = $('liveVideo');
-
-      // 只有 ZXing 可用时，用它自己的 getUserMedia
-      if (!BarcodeScanner.hasBarcodeDetector && !BarcodeScanner.hasZbarWasm) {
-        liveReader = new ZXing.BrowserMultiFormatReader(BarcodeScanner.zxHints());
-        await liveReader.decodeFromConstraints(
-          { video: { facingMode: 'environment' }, audio: false },
-          video,
-          (result) => { if (result) onCode(result.getText()); }
-        );
-        return;
-      }
-
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
-      liveStream = stream;
-      video.srcObject = stream;
-      await video.play();
-
-      const detector = BarcodeScanner.hasBarcodeDetector ? new BarcodeDetector() : null;
-      const canvas = detector ? null : document.createElement('canvas');
-      const ctx = detector ? null : canvas.getContext('2d', { willReadFrequently: true });
-
-      const scan = async () => {
-        if (!liveActive) return;
-        let code = null;
-        try {
-          if (detector) {
-            const codes = await detector.detect(video);
-            if (codes && codes.length) code = codes[0].rawValue;
-          } else if (canvas) {
-            const vw = video.videoWidth, vh = video.videoHeight;
-            if (vw && vh) {
-              const scale = Math.min(1, 800 / vw);
-              canvas.width = Math.max(1, Math.round(vw * scale));
-              canvas.height = Math.max(1, Math.round(vh * scale));
-              ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
-              ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-              const symbols = await zbarWasm.scanImageData(ctx.getImageData(0, 0, canvas.width, canvas.height));
-              if (symbols && symbols.length) code = symbols[0].decode();
-            }
-          }
-        } catch (e) {}
-        if (code) { onCode(code); return; }
-        liveTimer = setTimeout(scan, detector ? 120 : 200);
-      };
-      scan();
-    } catch (e) {
-      showToast('无法打开摄像头：' + e.message, 'err');
-      stopLive();
-    }
-  }
-
-  function stopLive() {
-    liveActive = false;
-    $('liveBtn').textContent = '🎥 实时扫';
-    $('liveOverlay').style.display = 'none';
-    if (liveTimer) { clearTimeout(liveTimer); liveTimer = null; }
-    if (liveStream) { liveStream.getTracks().forEach(t => t.stop()); liveStream = null; }
-    const video = $('liveVideo');
-    if (video) video.srcObject = null;
-    if (liveReader) { try { liveReader.reset(); } catch (e) {} liveReader = null; }
-  }
+  // 实时扫：统一由通用组件 /scan/scan.js 提供（其他页面同样两行即可复用）
+  $('liveBtn').style.display = '';
+  if (!Scan.capabilities().secure) $('liveBtn').textContent = '🎥 实时扫（不可用）';
 
   $('liveBtn').addEventListener('click', () => {
-    if (liveActive) stopLive(); else startLive();
+    Scan.open({
+      title: '扫快递条码',
+      onCode: (code) => onCode(code),
+      onError: (msg) => showToast(msg, 'err')
+    });
   });
-  $('liveStopBtn').addEventListener('click', stopLive);
 
   loadData();
   input.focus();
