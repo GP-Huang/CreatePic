@@ -87,6 +87,16 @@ public class RebillController {
         }
     }
 
+    /** 本次改单被删掉的订单（「＋ 用原订单填入」用；原状态 / 产品 / 地址 / 下单时间） */
+    @GetMapping("/api/lcms/rebill/backup-orders")
+    public Map<String, Object> backupOrders(@RequestParam("accountId") Long accountId) {
+        try {
+            return Resp.ok(service.backupOrders(accountId));
+        } catch (Exception e) {
+            return Resp.err(e.getMessage());
+        }
+    }
+
     /** 报单预查 */
     @PostMapping("/api/lcms/rebill/preview")
     public Map<String, Object> preview(@RequestBody Map<String, Object> body) {

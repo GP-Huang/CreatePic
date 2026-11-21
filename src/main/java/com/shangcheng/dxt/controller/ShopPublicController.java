@@ -43,7 +43,7 @@ public class ShopPublicController {
         if (!roomStore.exists(room) || !roomStore.showMerchant(room)) {
             return disabled();
         }
-        // 各商城显隐（hgpadmin 里可逐个开关；关闭的商城其店铺不返回）
+        // 各商城显隐（房间管理页 lcms/roomctrl.html 可逐个开关；关闭的商城其店铺不返回）
         Map<String, Object> malls = new LinkedHashMap<>();
         for (String market : MARKETS) {
             malls.put(market, roomStore.showMall(room, market));

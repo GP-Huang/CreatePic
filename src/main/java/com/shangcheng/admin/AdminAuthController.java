@@ -1,6 +1,8 @@
 package com.shangcheng.admin;
 
 import jakarta.servlet.http.HttpSession;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -19,18 +21,35 @@ import java.util.Map;
 @RequestMapping("/api/admin")
 public class AdminAuthController {
 
+    private static final Logger log = LogManager.getLogger(AdminAuthController.class);
+
     public static final String SESSION_ATTR = "hgp_admin";
 
     private final String adminKey;
 
-    public AdminAuthController(@Value("${room.admin-key:hgp123456}") String adminKey) {
+    public AdminAuthController(@Value("${room.admin-key:}") String adminKey) {
         this.adminKey = adminKey;
+        if (adminKey == null || adminKey.isBlank()) {
+            log.warn("未配置管理员口令（环境变量 ROOM_ADMIN_KEY 为空）：房间管理 / 商城管理登录将全部拒绝");
+        }
     }
 
     @PostMapping("/login")
     public Map<String, Object> login(@RequestBody(required = false) Map<String, String> body, HttpSession session) {
         String key = body == null ? null : body.get("key");
-        if (adminKey == null || adminKey.isEmpty() || !adminKey.equals(key)) {
+        if (adminKey == null || adminKey.isBlank()) {
+            // 只写日志，不对前端暴露「未配置」这类内部状态
+            log.warn("管理员登录被拒：未配置口令（环境变量 ROOM_ADMIN_KEY 为空）；本次输入=[{}]",
+                    key == null ? "<null>" : key);
+            throw new IllegalArgumentException("口令错误");
+        }
+        if (!adminKey.equals(key)) {
+            // 排查用：把（错误的）输入原样记下来，方便看出是拼错 / 多了空格 / 大小写
+            log.warn("管理员登录失败：输入口令=[{}]（长度={}，期望长度={}{}）",
+                    key == null ? "<null>" : key,
+                    key == null ? 0 : key.length(),
+                    adminKey.length(),
+                    key == null ? "" : (key.equals(key.trim()) ? "" : "，首尾有空白"));
             throw new IllegalArgumentException("口令错误");
         }
         session.setAttribute(SESSION_ATTR, Boolean.TRUE);

@@ -112,6 +112,11 @@ body.has-hbar { padding-bottom: 22px; }
 /* 点击行选中：加深背景 + 左侧色条（再点同一行取消） */
 .acct-table tbody tr.selected, .acct-table tbody tr.selected:hover { background: #e4e9ff; }
 .acct-table tbody tr.selected td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+/* 表格里可点的快递单号 + 复制小按钮（与跟单页一致：点号查物流） */
+.track-no { color: var(--accent); text-decoration: none; border-bottom: 1px dashed rgba(109,93,246,.45); }
+.track-no:hover { border-bottom-color: var(--accent); }
+.tbl-lnk { border: 0; background: none; color: var(--accent); font-size: 12px; font-weight: 700; cursor: pointer; padding: 0 0 0 6px; font-family: inherit; }
+.tbl-lnk:active { opacity: .6; }
 .acct-table .filter-row th { padding: 6px 10px; background: #fbfbfe; }
 .acct-table .filter-row input, .acct-table .filter-row select { width: 100%; min-width: 90px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; font-size: 12px; background: #fff; outline: none; box-sizing: border-box; }
 .acct-table .filter-row input:focus, .acct-table .filter-row select:focus { border-color: var(--accent); }

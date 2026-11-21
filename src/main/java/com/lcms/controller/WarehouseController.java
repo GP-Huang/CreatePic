@@ -184,7 +184,73 @@ public class WarehouseController {
         return m;
     }
 
+    /** 需入库卡片「修改」：改到货备注（只改 arrived_remark，记一条「到货备注」流水） */
+    @PostMapping("/{room}/api/zzz/warehouse/arrived-remark")
+    public Object updateArrivedRemark(@PathVariable String room, @RequestBody Map<String, Object> body) {
+        if (!roomStore.exists(room)) {
+            return RoomStore.notFound(room);
+        }
+        if (!service.enabled(room)) {
+            throw new IllegalArgumentException("库管页面未开启");
+        }
+        service.updateArrivedRemark(room, toLong(body == null ? null : body.get("orderId")),
+                str(body == null ? null : body.get("remark")));
+        return ok();
+    }
+
+    /** 需入库卡片「历史 N」：到货备注的修改历史（新的在前） */
+    @GetMapping("/{room}/api/zzz/warehouse/arrived-remark-history")
+    public Object arrivedRemarkHistory(@PathVariable String room, @RequestParam("orderId") Long orderId) {
+        if (!roomStore.exists(room)) {
+            return RoomStore.notFound(room);
+        }
+        if (!service.enabled(room)) {
+            throw new IllegalArgumentException("库管页面未开启");
+        }
+        return service.arrivedRemarkHistory(room, orderId);
+    }
+
+    /** 需入库卡片「修改」：改取件码（只改 pickup_code，记一条「取件码」流水） */
+    @PostMapping("/{room}/api/zzz/warehouse/pickup-code")
+    public Object updatePickupCode(@PathVariable String room, @RequestBody Map<String, Object> body) {
+        if (!roomStore.exists(room)) {
+            return RoomStore.notFound(room);
+        }
+        if (!service.enabled(room)) {
+            throw new IllegalArgumentException("库管页面未开启");
+        }
+        service.updatePickupCode(room, toLong(body == null ? null : body.get("orderId")),
+                str(body == null ? null : body.get("pickupCode")));
+        return ok();
+    }
+
+    /** 需入库卡片「历史 N」：取件码的修改历史（新的在前） */
+    @GetMapping("/{room}/api/zzz/warehouse/pickup-code-history")
+    public Object pickupCodeHistory(@PathVariable String room, @RequestParam("orderId") Long orderId) {
+        if (!roomStore.exists(room)) {
+            return RoomStore.notFound(room);
+        }
+        if (!service.enabled(room)) {
+            throw new IllegalArgumentException("库管页面未开启");
+        }
+        return service.pickupCodeHistory(room, orderId);
+    }
+
     private static String str(Object v) {
         return v == null ? null : v.toString();
+    }
+
+    private static Long toLong(Object v) {
+        if (v instanceof Number n) {
+            return n.longValue();
+        }
+        if (v == null) {
+            return null;
+        }
+        try {
+            return Long.parseLong(String.valueOf(v).trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 }

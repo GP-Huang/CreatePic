@@ -37,7 +37,11 @@
   .clear { background: #fff; color: var(--ink2); border: 1px solid var(--line); box-shadow: none; }
 
   .brand-group { background:#fff; border:1px solid var(--line); border-radius:16px; padding:14px; margin-bottom:14px; box-shadow:0 6px 18px rgba(78,84,200,.06); }
-  .brand-title { font-size:13px; font-weight:900; color:var(--ink2); padding-bottom:8px; margin-bottom:10px; border-bottom:1px solid var(--line); }
+  .brand-head { display:flex; align-items:center; justify-content:space-between; gap:10px; padding-bottom:8px; margin-bottom:10px; border-bottom:1px solid var(--line); }
+  .brand-title { font-size:13px; font-weight:900; color:var(--ink2); min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .copy-all { flex:0 0 auto; padding:7px 12px; border:0; border-radius:9px; font-size:12px; font-weight:800; cursor:pointer; color:#fff; background:var(--grad); box-shadow:0 4px 12px rgba(91,92,240,.24); font-family:inherit; }
+  .copy-all:active { transform:scale(.96); }
+  .copy-all.done { background:var(--ok); box-shadow:0 4px 12px rgba(34,160,107,.3); }
   .brand-shops { display:flex; flex-direction:column; gap:8px; }
   .shop-item { display:block; width:100%; text-align:left; padding:14px 16px; background:#fff; border:1px solid var(--line); border-radius:13px; font-size:16px; font-weight:700; color:var(--ink); cursor:pointer; box-shadow:0 4px 14px rgba(78,84,200,.08); font-family:inherit; }
   .shop-item:active { background:#f4f5fb; }
@@ -226,7 +230,7 @@ async function loadMall() {
 }
 
 /**
- * 按房间开关（hgpadmin 里逐个商城的勾选）隐藏商城 tab。
+ * 按房间开关（在 lcms/roomctrl.html 里逐个商城的勾选）隐藏商城 tab。
  * 后端返回 malls={dxt:true,fsg:false,...}；没传则全部显示（兼容旧接口）。
  * 当前选中的商城被隐藏时，自动切到第一个可见的。
  */
@@ -293,10 +297,22 @@ function renderMall() {
       g.id = 'brand-' + initial;
     }
 
+    const head = document.createElement('div');
+    head.className = 'brand-head';
+
     const t = document.createElement('div');
     t.className = 'brand-title';
     t.textContent = logo;
-    g.appendChild(t);
+
+    // 品牌右侧「复制所有」：把该品牌下所有直播间的内容拼在一起复制
+    const allBtn = document.createElement('button');
+    allBtn.className = 'copy-all';
+    allBtn.textContent = '📋 复制所有 (' + list.length + ')';
+    allBtn.addEventListener('click', () => copyBrandAll(logo, list, allBtn));
+
+    head.appendChild(t);
+    head.appendChild(allBtn);
+    g.appendChild(head);
 
     const wrap = document.createElement('div');
     wrap.className = 'brand-shops';
@@ -360,22 +376,51 @@ function renderMallIndex(initials) {
 
 async function copyShop(name, link) {
   const text = (name || '') + '\n' + (link || '');
-  try {
-    if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(text);
-    } else {
-      throw new Error('fallback');
-    }
-  } catch (e) {
-    // 低端机 / HTTP 局域网（非安全上下文）没有 Clipboard API，用隐藏 textarea + execCommand 兜底
-    if (!fallbackCopy(text)) {
-      toast('复制失败，请长按手动复制', 'err');
-      return;
-    }
+  if (!await writeClipboard(text)) {
+    toast('复制失败，请长按手动复制', 'err');
+    return;
   }
   // 同时写入本页文字中转站（先清空再填入，省得手动粘贴）
   await syncToMiniBox(text);
   toast('已复制店铺名和链接 ✓', 'ok');
+}
+
+/**
+ * 品牌级「复制所有」：等同把该品牌下每个直播间挨个复制一遍再合并。
+ * 每条 = 店名 + 换行 + 链接（与单个点击复制的内容完全一致），直播间之间空一行。
+ * 复制后同样写入本页文字中转站。
+ */
+async function copyBrandAll(brand, list, btn) {
+  const blocks = list.map(s => {
+    const name = (s.shopName || '').trim();
+    const link = (s.shareLink || '').trim();
+    return link ? (name ? name + '\n' + link : link) : name;
+  }).filter(t => t);
+  if (!blocks.length) { toast('该品牌暂无可复制内容', 'err'); return; }
+  const text = blocks.join('\n\n');
+  if (!await writeClipboard(text)) {
+    toast('复制失败，请长按手动复制', 'err');
+    return;
+  }
+  await syncToMiniBox(text);
+  if (btn) {
+    const old = btn.textContent;
+    btn.classList.add('done');
+    btn.textContent = '✓ 已复制 ' + blocks.length;
+    setTimeout(() => { btn.textContent = old; btn.classList.remove('done'); }, 1200);
+  }
+  toast('已复制「' + brand + '」' + blocks.length + ' 个直播间 ✓', 'ok');
+}
+
+/** 写剪贴板：优先 Clipboard API，低端机 / HTTP 局域网（非安全上下文）用 execCommand 兜底 */
+async function writeClipboard(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch (e) {}
+  return fallbackCopy(text);
 }
 
 async function syncToMiniBox(text) {

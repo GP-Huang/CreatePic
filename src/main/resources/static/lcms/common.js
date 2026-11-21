@@ -41,28 +41,91 @@ function esc(s) {
   }[c]));
 }
 
+/** 导航配置（SQL 入口是否显示）：由后端读环境变量 SHOW_SQL 决定，页面加载后缓存一次 */
+let _navFlags = null;
+
 function renderNav(active) {
   const pages = [
     { key: 'index', href: '/lcms/index.html', name: '工作台', icon: '🏠' },
     { key: 'account', href: '/lcms/account.html', name: '账号', icon: '📱' },
     { key: 'wc', href: '/lcms/wc.html', name: 'WC', icon: '💬' },
     { key: 'order', href: '/lcms/order.html', name: '订单', icon: '📦' },
+    { key: 'miss', href: '/lcms/miss.html', name: '异常快递', icon: '⚠️' },
     { key: 'rebate', href: '/lcms/rebate.html', name: '返利', icon: '📈' },
     { key: 'person', href: '/lcms/person.html', name: '人员', icon: '👥' },
     { key: 'status', href: '/lcms/status.html', name: '状态', icon: '🏷️' },
+    { key: 'delay', href: '/lcms/delay.html', name: '时间配置', icon: '⏱️' },
+    { key: 'roomctrl', href: '/lcms/roomctrl.html', name: '房间管理', icon: '🏘️' },
     { key: 'sql', href: '/lcms/sql.html', name: 'SQL', icon: '🗄️' }
   ];
   const el = document.getElementById('nav');
   if (!el) return;
-  el.innerHTML =
-    '<div class="topbar"><div class="topbar-inner">' +
-    '<span class="logo">乐</span>' +
-    '<div><div class="title">乐诚管理系统</div></div>' +
-    '<div class="nav-tabs">' +
-    pages.map(p =>
-      '<a class="nav-tab' + (p.key === active ? ' active' : '') + '" href="' + p.href + '">' + p.icon + ' ' + p.name + '</a>'
-    ).join('') +
-    '</div></div></div>';
+
+  const draw = (showSql) => {
+    el.innerHTML =
+      '<div class="topbar"><div class="topbar-inner">' +
+      '<span class="logo">乐</span>' +
+      '<div><div class="title">乐诚管理系统</div></div>' +
+      '<div class="nav-tabs">' +
+      pages.filter(p => p.key !== 'sql' || showSql).map(p =>
+        '<a class="nav-tab' + (p.key === active ? ' active' : '') + '" href="' + p.href + '">' + p.icon + ' ' + p.name + '</a>'
+      ).join('') +
+      '</div></div></div>';
+  };
+
+  // 已拿到配置：直接按配置画
+  if (_navFlags) { draw(_navFlags.showSql); return; }
+  // 首次：先按「不显示 SQL」画（默认关闭），拿到配置后再补上
+  draw(false);
+  apiGet(API_BASE + '/nav-config').then(r => {
+    const showSql = !!(r && r.ok && r.data && r.data.showSql);
+    _navFlags = { showSql: showSql };
+    if (showSql) draw(true);
+  }).catch(() => { _navFlags = { showSql: false }; });
+}
+
+/* ==================== 剪贴板 / 快递单号（各页共用） ==================== */
+/** 复制文本：优先 clipboard API，失败退回 textarea + execCommand */
+function lcmsCopy(text) {
+  const t = String(text == null ? '' : text);
+  if (!t) return false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(t);
+      return true;
+    }
+  } catch (_) {}
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = t;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    return true;
+  } catch (_) { return false; }
+}
+
+/** 复制按钮：单号放在 data-no 上（避免把「复制」两个字也带进去） */
+function copyTrackNo(btn) {
+  const no = btn ? btn.dataset.no : '';
+  if (!no) return;
+  const ok = lcmsCopy(no);
+  toast(ok ? '已复制' : '复制失败，请手动选择复制', ok);
+}
+
+/**
+ * 快递单号查询：新窗口打开百度搜索（百度结果页自带「物流追踪」卡片）。
+ * 与跟单页 follower.html 的行为一致；弹窗被拦时退化为当前页跳转。
+ */
+function openTrackSearch(no) {
+  const n = String(no == null ? '' : no).trim();
+  if (!n) return;
+  const url = 'https://www.baidu.com/s?ie=utf-8&wd=' + encodeURIComponent(n);
+  const w = window.open(url, '_blank');
+  if (!w) { location.href = url; }
 }
 
 function openModal(id) { document.getElementById(id).classList.add('show'); }

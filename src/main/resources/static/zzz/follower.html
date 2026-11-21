@@ -30,9 +30,16 @@
   }
   .tab.active { background: var(--grad); color: #fff; border-color: transparent; box-shadow: 0 6px 16px rgba(91,92,240,.22); }
 
-  .person-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
-  .person-bar label { font-size: 13px; color: var(--ink2); font-weight: 700; flex-shrink: 0; }
-  .person-bar select { flex: 1; padding: 11px; border: 1px solid var(--line); border-radius: 11px; font-size: 15px; background: #fff; color: var(--ink); outline: none; }
+  .person-bar { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
+  .person-bar label { font-size: 11.5px; color: var(--ink2); font-weight: 700; flex-shrink: 0; }
+  .person-bar select { flex: 0 1 auto; max-width: 40%; min-width: 80px; padding: 5px 2px 5px 7px; border: 1px solid var(--line); border-radius: 9px; font-size: 12.5px; font-weight: 600; background: #fff; color: var(--ink); outline: none; }
+  .search { flex: 1 1 120px; min-width: 0; display: flex; align-items: center; background: #fff; border: 1px solid var(--line); border-radius: 9px; padding: 0 6px 0 7px; }
+  .search:focus-within { border-color: #c9c5fb; box-shadow: 0 0 0 3px rgba(109,93,246,.10); }
+  .search .ico { font-size: 11px; color: #9aa0b4; flex-shrink: 0; }
+  .search input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font-family: inherit; font-size: 12.5px; color: var(--ink); padding: 5px 4px; }
+  .search input::placeholder { color: #a7adc0; font-size: 11.5px; }
+  .search .clr { border: 0; background: #eef0f8; color: var(--ink2); border-radius: 50%; width: 16px; height: 16px; line-height: 16px; text-align: center; font-size: 11px; cursor: pointer; flex-shrink: 0; display: none; font-family: inherit; }
+  .search .clr.show { display: block; }
 
   .card { background: #fff; border-radius: 16px; box-shadow: 0 10px 30px rgba(78,84,200,.10); border: 1px solid var(--line); padding: 14px; margin-bottom: 14px; }
   .empty { text-align: center; padding: 26px 0; color: #9aa0b4; font-size: 14px; line-height: 1.7; }
@@ -54,6 +61,38 @@
   .badge.warn { background: #fff4e0; color: var(--warn); }
   .badge.acc { background: #eeefff; color: var(--accent); }
   .badge.muted { background: #eef0f5; color: var(--ink2); }
+  .order.hit { border-left-color: var(--err); background: #fdf5f5; border-color: #f6d7d7; }
+
+  /* ===== 搜索结果（下单员右侧搜索框） ===== */
+  .res-head { display: flex; align-items: center; gap: 4px; font-size: 12.5px; font-weight: 800; color: var(--ink2); margin-bottom: 8px; }
+  .res-head .cnt { color: var(--accent); }
+  .res-list { display: flex; flex-direction: column; gap: 8px; }
+  .res-item { background: #fbfbfe; border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; font-size: 13px; cursor: pointer; }
+  .res-item:active { background: #f2f4fd; }
+  .res-item .line1 { display: flex; align-items: center; gap: 8px; }
+  .res-item .no { font-weight: 700; word-break: break-all; color: #464b66; }
+  .res-item .bs { margin-left: auto; display: flex; gap: 6px; flex-shrink: 0; }
+  .res-item .line2 { display: flex; gap: 10px; margin-top: 4px; color: var(--ink2); font-size: 12.5px; flex-wrap: wrap; }
+  .res-item .line2 .it { display: flex; gap: 4px; min-width: 0; }
+  .res-item .line2 .lb { color: #9aa0b4; flex-shrink: 0; }
+  .res-item .line2 .vl { color: #545a75; word-break: break-all; }
+  mark { background: #ffe9a8; color: #7a5a00; border-radius: 3px; padding: 0 1px; }
+
+  /* ===== 该账号其他订单（只读） ===== */
+  .other-head { display: flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 800; color: var(--ink2);
+    margin: 14px 0 8px; padding-top: 10px; border-top: 1px dashed var(--line); }
+  .other-head .cnt { color: var(--accent); }
+  .other-list { display: flex; flex-direction: column; gap: 8px; }
+  .other-item { background: #fbfbfe; border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; font-size: 13px; }
+  .other-item .line1 { display: flex; align-items: center; gap: 8px; }
+  .other-item .no { font-weight: 700; word-break: break-all; color: #464b66; }
+  .other-item .bs { margin-left: auto; display: flex; gap: 6px; flex-shrink: 0; }
+  .other-item .line2 { display: flex; gap: 10px; margin-top: 4px; color: var(--ink2); font-size: 12.5px; flex-wrap: wrap; }
+  .other-item .line2 .it { display: flex; gap: 4px; min-width: 0; }
+  .other-item .line2 .lb { color: #9aa0b4; flex-shrink: 0; }
+  .other-item .line2 .vl { color: #545a75; word-break: break-all; }
+  .other-item .next-line { margin-top: 6px; padding-top: 6px; border-top: 1px dashed #e8eaf6; font-size: 12.5px; color: #6b7186; }
+  .other-item .next-line .nv { color: var(--accent); font-weight: 800; }
 
   .btn { display: block; width: 100%; padding: 13px 0; border: 0; border-radius: 12px; font-size: 15px; font-weight: 800; cursor: pointer; color: #fff; background: var(--grad); font-family: inherit; box-shadow: 0 8px 20px rgba(91,92,240,.24); }
   .btn:active { transform: scale(.98); }
@@ -112,6 +151,11 @@
   <div class="person-bar" id="personBar" style="display:none">
     <label>下单员</label>
     <select id="personSel"></select>
+    <div class="search">
+      <span class="ico">🔍</span>
+      <input id="searchQ" autocomplete="off" placeholder="编号/手机/订单号/快递号">
+      <button class="clr" id="searchClr" title="清空">✕</button>
+    </div>
   </div>
 
   <div id="app"><div class="card"><div class="empty">加载中…</div></div></div>
@@ -169,8 +213,14 @@ const TABS = [
 let tab = 'refund';
 let persons = [];
 let counts = { refund: 0, address: 0, track: 0 };
+// 三个 Tab 的时间门槛（后端 summary 下发，与 lcms_follower_delay 保持一致）
+let delays = { addressFirst: 4, trackFirst: 24, trackRetry: 8, trackNextday: 24, track48h: 48 };
 let accounts = [];
 let accIdx = 0;
+/** 下单员右侧搜索框：输入值、按下单员缓存的全量订单行、跳转要高亮的单 */
+let searchQuery = '';
+let searchRowsCache = {};
+let jumpOrderId = null;
 let editing = null;
 /** 上次已弹过「快递单号可能不正确」的单号（同一个值再点一次保存就不再拦） */
 let expressWarnedNo = '';
@@ -205,14 +255,17 @@ async function api(path, opts) {
   return d || {};
 }
 
+function statusCls(name) {
+  const n = String(name || '').trim();
+  if (n === '已跟单') return 'ok';
+  if (n === '被退款' || n === '被退货' || n === '商城跟单失败') return 'err';
+  if (n === '直下商品') return 'warn';
+  if (n === '商城下单') return 'acc';
+  return 'muted';
+}
+
 function statusBadge(o) {
-  const name = o.status || '';
-  let cls = 'muted';
-  if (name === '已跟单') cls = 'ok';
-  else if (name === '被退款' || name === '被退货' || name === '商城跟单失败') cls = 'err';
-  else if (name === '直下商品') cls = 'warn';
-  else if (name === '商城下单') cls = 'acc';
-  return '<span class="badge ' + cls + '">' + esc(name || '未知状态') + '</span>';
+  return '<span class="badge ' + statusCls(o.status) + '">' + esc(o.status || '未知状态') + '</span>';
 }
 
 /* ---------- Tab / 下单员 ---------- */
@@ -226,6 +279,7 @@ function renderTabs() {
       if (tab === b.dataset.tab) return;
       tab = b.dataset.tab;
       accIdx = 0;
+      jumpOrderId = null;
       renderTabs();
       loadOrders();
     });
@@ -254,6 +308,7 @@ async function loadSummary() {
   try {
     const d = await api(F + '/summary');
     counts = d.counts || counts;
+    if (d.delays) delays = d.delays;
     persons = d.persons || [];
     renderTabs();
     renderPersonBar();
@@ -281,6 +336,7 @@ async function loadOrders() {
   try {
     const d = await api(F + '/orders?personId=' + encodeURIComponent(personId) + '&tab=' + tab);
     accounts = d.accounts || [];
+    searchRowsCache = {};   // 数据变了，搜索结果缓存作废
     if (accIdx >= accounts.length) accIdx = Math.max(0, accounts.length - 1);
     render();
   } catch (e) {
@@ -291,6 +347,7 @@ async function loadOrders() {
 /* ---------- 渲染 ---------- */
 function render() {
   const app = document.getElementById('app');
+  if (searchQuery.trim()) return;   // 搜索态由 runSearch 负责，不覆盖
   if (!accounts.length) {
     const emptyText = tab === 'track' ? '这个下单员当前没有需要跟踪的订单 🎉'
       : '这个下单员当前没有待处理的订单 🎉';
@@ -305,6 +362,10 @@ function render() {
   orders.forEach((o, i) => {
     html += orderBlock(o, i);
   });
+  // 「该账号其他订单」：本 Tab 未列出的同账号订单，直接列在下面（只读）
+  if (tab === 'track' && a.accountId) {
+    html += '<div id="otherBox"></div>';
+  }
 
   // 账号切换栏：始终显示，让「当前第几个 / 共几个」一目了然
   const total = accounts.length;
@@ -330,6 +391,10 @@ function render() {
   document.querySelectorAll('[data-verify]').forEach(b => {
     b.addEventListener('click', fetchVerifyLink);
   });
+
+  if (tab === 'track' && a.accountId) {
+    loadOtherOrders(a, orders.map(o => o.id));
+  }
 }
 
 /** 账号登陆信息（与取号页展示一致，去掉空值；登陆方式放最后） */
@@ -375,7 +440,7 @@ function accountInfoHtml(a) {
 
 /** 单个订单卡片（订单号只读、点一下即复制；产品名用于快速定位） */
 function orderBlock(o, i) {
-  let h = '<div class="order">' +
+  let h = '<div class="order' + (o.id === jumpOrderId ? ' hit' : '') + '">' +
     '<div class="order-top"><span class="order-no copy-field" data-copy="' + esc(o.orderNo) + '" title="点击复制订单号">' + esc(o.orderNo) + '</span>' + statusBadge(o) + '</div>' +
     '<div class="kv kv-product"><span class="k">产品</span><span class="v">' + esc(o.product || '—') + '</span></div>';
 
@@ -463,10 +528,10 @@ function orderBlock(o, i) {
           '<option value=""' + (type === '' ? ' selected' : '') + '>请选择</option>' +
           '<option value="yes_code"' + (type === 'yes_code' ? ' selected' : '') + '>已到货，并有取件码</option>' +
           '<option value="yes_nocode"' + (type === 'yes_nocode' ? ' selected' : '') + '>已到货，没有取件码</option>' +
-          '<option value="no_delivering">未到货，8 小时后提醒</option>' +
-          '<option value="no_nextday">未到货，24 小时后提醒</option>' +
-          '<option value="no_48h">未到货，48 小时后提醒</option>' +
-          '<option value="addr_fail">改地址失败（8 小时后提醒）</option>' +
+          '<option value="no_delivering">未到货，' + delays.trackRetry + ' 小时后提醒</option>' +
+          '<option value="no_nextday">未到货，' + delays.trackNextday + ' 小时后提醒</option>' +
+          '<option value="no_48h">未到货，' + delays.track48h + ' 小时后提醒</option>' +
+          '<option value="addr_fail">改地址失败（' + delays.trackRetry + ' 小时后提醒）</option>' +
           '<option value="refund"' + (type === 'refund' ? ' selected' : '') + '>需退款</option>' +
         '</select></div>';
 
@@ -629,10 +694,10 @@ async function saveArrived(orderId) {
       arrivedRemark: remark,
       arrivedImage: image
     });
-    toast(type === 'no_delivering' ? '已记录未到货（派送中），8 小时后会再次提醒'
-      : type === 'addr_fail' ? '已记录改地址失败，8 小时后会再次提醒'
-      : type === 'no_nextday' ? '已记录未到货（隔日达），24 小时后会再次提醒'
-      : type === 'no_48h' ? '已记录未到货，48 小时后会再次提醒'
+    toast(type === 'no_delivering' ? '已记录未到货（派送中），' + delays.trackRetry + ' 小时后会再次提醒'
+      : type === 'addr_fail' ? '已记录改地址失败，' + delays.trackRetry + ' 小时后会再次提醒'
+      : type === 'no_nextday' ? '已记录未到货（隔日达），' + delays.trackNextday + ' 小时后会再次提醒'
+      : type === 'no_48h' ? '已记录未到货，' + delays.track48h + ' 小时后会再次提醒'
       : '已保存', 'ok');
     arrivedCodeWarned = '';
     await loadSummary();
@@ -992,11 +1057,190 @@ function takeAddressParts() {
     const am = seg.match(/地址[:：]\s*([\s\S]*?)(?=电话[:：]|$)/);
     const nm = seg.match(/(?:收货人|收件人|姓名)[:：]\s*([^,，\s]+)/);
     return {
+      raw: seg,                 // 原样文本（收货人/地址/电话 顺序不限），弹窗里整条展示 + 复制
       name: nm ? nm[1] : '',
       phone: pm ? pm[1] : '',
       address: am ? am[1].trim() : seg
     };
   });
+}
+
+/** 「其他订单」：页面内直接列出同账号、本 Tab 没显示的订单（只读） */
+/** 阶段 → 所属 Tab（已到点、正在某个 Tab 里等处理的单，用这行说明去处） */
+const TAB_OF_STAGE = { '需退款': '需退款', '需改地址': '需改地址', '需要跟踪': '需要跟踪' };
+
+function parseTs(s) {
+  if (!s) return null;
+  const t = new Date(String(s).replace(' ', 'T')).getTime();
+  return isNaN(t) ? null : t;
+}
+
+function fmtTs(ms) {
+  const d = new Date(ms), p = n => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+
+/** 下一站（仅展示用，与服务端 Tab 分组同源） */
+function nextStop(o) {
+  const st = String(o.status || '').trim();
+  // Tab① 需退款：退款类状态且还没确认退款
+  if ((st === '被退款' || st === '被退货' || st === '商城跟单失败') && o.isRefunded !== 1) {
+    return { label: '需退款', cls: 'err', at: null };
+  }
+  if (o.isRefunded === 1) return { label: '已完结', cls: 'muted', at: null };
+  if (o.scanExpressNo) return { label: '已入库', cls: 'ok', at: null };
+  if (o.arrived === '是') return { label: '已到货', cls: 'ok', at: null };
+  // Tab②/③ 只管「已跟单 / 直下商品」，其它状态不推下一站，只显示状态
+  if (st !== '已跟单' && st !== '直下商品') return { label: st || '—', cls: 'muted', at: null };
+  const hasNo = !!(o.expressNo && String(o.expressNo).trim());
+  const ot = parseTs(o.orderTime), et = parseTs(o.expressTime) || ot, rt = parseTs(o.arrivedCheckTime);
+  if (!hasNo) return { label: '需改地址', cls: 'warn', at: ot ? ot + delays.addressFirst * 3600000 : null };
+  if (!o.addressChanged) return { label: '需改地址', cls: 'warn', at: null };
+  return { label: '需要跟踪', cls: 'muted', at: rt ? rt + delays.trackRetry * 3600000 : (et ? et + delays.trackFirst * 3600000 : null) };
+}
+
+function otherOrdersHtml(list, shownIds) {
+  const now = Date.now();
+  // 只排除「本 Tab 已经列出来的单」，其余全部列出（已到点的注明在哪个 Tab 等着处理）
+  const rows = (list || []).filter(o => shownIds.indexOf(o.id) < 0).map(o => ({ o: o, n: nextStop(o) }));
+  if (!rows.length) return '';
+  let h = '<div class="other-head">该账号其他订单 <span class="cnt">' + rows.length + '</span> 单（只读）</div>' +
+    '<div class="other-list">';
+  h += rows.map(r => {
+    const o = r.o, n = r.n;
+    const expNo = o.expressNo ? String(o.expressNo).trim() : '';
+    // 第二行：产品 / 快递单号（带标签，过长换行）
+    const line2 = '<span class="it"><span class="lb">产品</span><span class="vl">' +
+        esc(String(o.product || '—').slice(0, 80)) + '</span></span>' +
+      '<span class="it"><span class="lb">快递单号</span><span class="vl">' +
+        (expNo ? esc(expNo) : '—') + '</span></span>';
+    // 第三行：还没到点 → 还剩多久；已到点且属于待办 → 注明在哪个 Tab
+    let next = '';
+    if (n.at && n.at > now) {
+      next = '<div class="next-line">即将进入 <span class="nv">' + esc(n.label) + '</span> · 还剩 ' +
+        ((n.at - now) / 3600000).toFixed(1) + ' 小时（' + fmtTs(n.at) + '）</div>';
+    } else if (TAB_OF_STAGE[n.label]) {
+      next = '<div class="next-line">已在「<span class="nv">' + esc(TAB_OF_STAGE[n.label]) + '</span>」Tab 里等处理</div>';
+    }
+    return '<div class="other-item">' +
+      '<div class="line1"><span class="no">' + esc(o.orderNo) + '</span>' +
+        '<span class="bs">' +
+          (o.status ? '<span class="badge ' + statusCls(o.status) + '">' + esc(o.status) + '</span>' : '') +
+          (n.label ? '<span class="badge ' + n.cls + '">' + esc(n.label) + '</span>' : '') +
+        '</span></div>' +
+      '<div class="line2">' + line2 + '</div>' + next +
+      '</div>';
+  }).join('');
+  return h + '</div>';
+}
+
+async function loadOtherOrders(a, shownIds) {
+  const box = document.getElementById('otherBox');
+  if (!box) return;
+  box.innerHTML = '<div style="font-size:12px;color:#8a8fa8;padding:8px 0">加载该账号其他订单…</div>';
+  let list = [];
+  try {
+    const j = await api('/api/lcms/order/list?accountId=' + encodeURIComponent(a.accountId));
+    list = (j && j.data) || [];
+  } catch (e) {
+    box.innerHTML = '<div style="font-size:12px;color:#8a8fa8;padding:8px 0">该账号其他订单加载失败</div>';
+    return;
+  }
+  box.innerHTML = otherOrdersHtml(list, shownIds);
+}
+
+/* ---------- 下单员搜索（账号编号 / 手机号 / 订单号 / 快递单号） ---------- */
+const TAB_LABEL_OF = { refund: '需退款', address: '需改地址', track: '需要跟踪' };
+const SEARCH_TABS = ['refund', 'address', 'track'];
+
+/** 关键词高亮（先转义再包 mark） */
+function hl(text, kw) {
+  const t = String(text == null ? '' : text);
+  if (!kw) return esc(t);
+  const i = t.toLowerCase().indexOf(kw.toLowerCase());
+  if (i < 0) return esc(t);
+  return esc(t.slice(0, i)) + '<mark>' + esc(t.slice(i, i + kw.length)) + '</mark>' + esc(t.slice(i + kw.length));
+}
+
+/** 当前下单员三个 Tab 的全部订单拼成可搜索的行（按下单员缓存） */
+async function searchRows(personId) {
+  if (searchRowsCache[personId]) return searchRowsCache[personId];
+  const pack = await Promise.all(SEARCH_TABS.map(k =>
+    api(F + '/orders?personId=' + encodeURIComponent(personId) + '&tab=' + k).catch(() => ({ accounts: [] }))));
+  const rows = [];
+  pack.forEach((d, i) => {
+    (d.accounts || []).forEach(a => {
+      (a.orders || []).forEach(o => rows.push({
+        tabKey: SEARCH_TABS[i], accountId: a.accountId, accountNo: a.accountNo, phone: a.phone, order: o
+      }));
+    });
+  });
+  searchRowsCache[personId] = rows;
+  return rows;
+}
+
+function renderSearchRows(rows, kw) {
+  const app = document.getElementById('app');
+  if (!rows.length) {
+    app.innerHTML = '<div class="card"><div class="empty">没有匹配的账号 / 订单<br>试试账号编号、手机号、订单号或快递单号</div></div>';
+    return;
+  }
+  let h = '<div class="card"><div class="res-head">找到 <span class="cnt">' + rows.length + '</span> 条</div><div class="res-list">';
+  h += rows.map(r => {
+    const o = r.order;
+    return '<div class="res-item" data-tab="' + r.tabKey + '" data-order="' + o.id + '" data-account="' + r.accountId + '">' +
+      '<div class="line1"><span class="no">' + hl(o.orderNo, kw) + '</span>' +
+        '<span class="bs">' + statusBadge(o) +
+        '<span class="badge acc">' + esc(TAB_LABEL_OF[r.tabKey]) + '</span></span></div>' +
+      '<div class="line2">' +
+        '<span class="it"><span class="lb">账号</span><span class="vl">' + hl(r.accountNo, kw) + '</span></span>' +
+        '<span class="it"><span class="lb">手机号</span><span class="vl">' + hl(r.phone, kw) + '</span></span>' +
+        '<span class="it"><span class="lb">快递单号</span><span class="vl">' + (o.expressNo ? hl(o.expressNo, kw) : '—') + '</span></span>' +
+      '</div>' +
+      '<div class="line2"><span class="it"><span class="lb">产品</span><span class="vl">' + esc(String(o.product || '—').slice(0, 40)) + '</span></span></div>' +
+      '</div>';
+  }).join('');
+  app.innerHTML = h + '</div></div>';
+  app.querySelectorAll('.res-item').forEach(el => {
+    el.addEventListener('click', () => jumpToOrder(el.dataset.tab, Number(el.dataset.order), el.dataset.account));
+  });
+}
+
+async function runSearch() {
+  const kw = searchQuery.trim();
+  if (!kw) { render(); return; }
+  const app = document.getElementById('app');
+  app.innerHTML = '<div class="card"><div class="empty">搜索中…</div></div>';
+  let rows = [];
+  try {
+    rows = await searchRows(document.getElementById('personSel').value);
+  } catch (e) {
+    app.innerHTML = '<div class="card"><div class="empty">' + esc(e.message) + '</div></div>';
+    return;
+  }
+  if (searchQuery.trim() !== kw) return;   // 期间又改了输入，本次结果作废
+  const k = kw.toLowerCase();
+  renderSearchRows(rows.filter(r =>
+    String(r.accountNo || '').toLowerCase().indexOf(k) >= 0 ||
+    String(r.phone || '').toLowerCase().indexOf(k) >= 0 ||
+    String(r.order.orderNo || '').toLowerCase().indexOf(k) >= 0 ||
+    String(r.order.expressNo || '').toLowerCase().indexOf(k) >= 0), kw);
+}
+
+/** 点搜索结果：切到对应 Tab、定位到该账号并高亮那一单 */
+async function jumpToOrder(tabKey, orderId, accountId) {
+  searchQuery = '';
+  document.getElementById('searchQ').value = '';
+  document.getElementById('searchClr').classList.remove('show');
+  jumpOrderId = orderId;
+  tab = tabKey;
+  accIdx = 0;
+  renderTabs();
+  await loadOrders();
+  const i = accounts.findIndex(a => String(a.accountId) === String(accountId));
+  if (i >= 0 && i !== accIdx) { accIdx = i; render(); }
+  const hit = document.querySelector('.order.hit');
+  if (hit) hit.scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
 
 function showInfo(title, bodyHtml) {
@@ -1026,7 +1270,7 @@ function openTakePhones() {
   showInfo('下单地址 · 手机号（' + phones.length + ' 个）', html);
 }
 
-/** 「详细地址」：列出下单地址每一条（收货人 + 地址 + 电话），地址点一下复制 */
+/** 「详细地址」：每条地址一个框（框内就是该条完整原文，含收货人/电话），点框复制整条 */
 function openTakeAddress() {
   const parts = takeAddressParts();
   if (!parts.length) {
@@ -1035,10 +1279,8 @@ function openTakeAddress() {
   }
   let html = parts.map((p, i) =>
     '<div style="margin-bottom:12px">' +
-      '<div style="font-size:12px;color:#8d93a8;margin-bottom:4px">地址 ' + (i + 1) + (p.name ? ' · ' + esc(p.name) : '') + '</div>' +
-      '<div class="addr-box" title="点击复制地址" onclick="copyText(this.textContent)">' + esc(p.address) + '</div>' +
-      (p.phone ? '<div style="font-size:12px;color:#6b7186;margin-top:5px">电话：' +
-        '<span class="copy-field" title="点击复制" onclick="copyText(\'' + esc(p.phone) + '\')">' + esc(p.phone) + '</span></div>' : '') +
+      '<div style="font-size:12px;color:#8d93a8;margin-bottom:4px">地址 ' + (i + 1) + '</div>' +
+      '<div class="addr-box" title="点击复制这条地址" onclick="copyText(this.textContent)">' + esc(p.raw) + '</div>' +
     '</div>'
   ).join('');
   showInfo('详细地址（' + parts.length + ' 条）', html);
@@ -1063,12 +1305,14 @@ function copyText(text) {
   toast(ok ? '已复制' : '复制失败，请长按手动复制', ok ? 'ok' : 'err');
 }
 
-/** 「小区地址」：每次点都向后端要一条新的随机地址，拿到后直接复制到剪贴板 */
+/** 「小区地址」：优先取该账号地址里的小区段（带暗号），没有则后端回退随机；拿到后直接复制 */
 async function copyRandomCommunity(btn) {
   if (btn && btn.disabled) return;
   if (btn) btn.disabled = true;
   try {
-    const d = await api(F + '/community-address');
+    const acc = accounts[accIdx];
+    const q = acc && acc.accountId != null ? ('?accountId=' + encodeURIComponent(acc.accountId)) : '';
+    const d = await api(F + '/community-address' + q);
     const addr = d && d.address;
     if (!addr) { toast('获取小区地址失败', 'err'); return; }
     copyText(addr);
@@ -1105,7 +1349,29 @@ function closeVerify() {
 
 document.getElementById('personSel').addEventListener('change', () => {
   accIdx = 0;
+  jumpOrderId = null;
+  searchQuery = '';
+  document.getElementById('searchQ').value = '';
+  document.getElementById('searchClr').classList.remove('show');
   loadOrders();
+});
+
+/* 下单员右侧搜索框 */
+const searchInput = document.getElementById('searchQ');
+const searchClear = document.getElementById('searchClr');
+let searchTimer = null;
+searchInput.addEventListener('input', () => {
+  searchQuery = searchInput.value;
+  searchClear.classList.toggle('show', !!searchQuery.trim());
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(runSearch, 150);
+});
+searchClear.addEventListener('click', () => {
+  searchQuery = '';
+  searchInput.value = '';
+  searchClear.classList.remove('show');
+  searchInput.focus();
+  render();
 });
 
 loadSummary();

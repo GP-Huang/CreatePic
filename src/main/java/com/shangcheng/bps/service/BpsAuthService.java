@@ -13,13 +13,14 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * BPS 业务：自动登录 + 选品搜索。
+ * BPS 业务：自动登录 + 选品搜索 + 报单（查 / 报 / 记录）。
  *
  * 平台没有模糊搜索接口（keyword 参数无效），搜索策略：
  *  ① brandName 精确匹配 → ② liveRoomName 精确匹配 → ③ 拉前 4 页（200 条）本地 contains 匹配
  * 结果按 liveRoomName（直播间 = 店铺）去重，同一直播间保留有效期最新的一条。
  *
  * 上游 commissionRate 为 null → 对外统一返回 0（页面显示 0%）。
+ * 报单只传订单号；errCode=0 只代表请求成功，成功与否看返回的有效/重复/无效计数。
  */
 @Service
 public class BpsAuthService {
@@ -190,5 +191,24 @@ public class BpsAuthService {
         m.put("expireTime", r.path("validEndTime").asText(""));
         m.put("commissionRate", 0);
         return m;
+    }
+
+    /** 当前登录 token（无 token 时先尝试自动登录；失败返回 null，供报单/反查复用） */
+    public String currentToken() {
+        if (sessionStore.isLoggedIn()) {
+            return sessionStore.getToken();
+        }
+        try {
+            ensureToken();
+        } catch (Exception e) {
+            log.warn("BPS 自动登录失败：{}", e.getMessage());
+            return null;
+        }
+        return sessionStore.getToken();
+    }
+
+    /** 当前登录账号 ID（BPS 报单的 qdAccountId 就用它） */
+    public String currentUserId() {
+        return sessionStore.getUserId();
     }
 }

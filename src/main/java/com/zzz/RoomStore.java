@@ -118,7 +118,7 @@ public class RoomStore {
         def.put("showFollower", false);
         def.put("showWarehouse", false);
         def.put("showFudai", false);
-        // 商城页各商城是否可见（默认不显示，需在 hgpadmin 里逐个勾选打开）
+        // 商城页各商城是否可见（默认不显示，需在房间管理页 lcms/roomctrl.html 里逐个勾选打开）
         def.put("showDxt", false);
         def.put("showFsg", false);
         def.put("showZds", false);

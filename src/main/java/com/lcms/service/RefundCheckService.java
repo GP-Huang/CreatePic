@@ -28,9 +28,9 @@ public class RefundCheckService {
     private static final Logger log = LogManager.getLogger(RefundCheckService.class);
 
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-    /** 分档一：下单 0~24 小时（未入库）→ 每小时查一次 */
+    /** 分档一：下单 0~240 小时（**10 天内**，未入库）→ 每小时查一次 */
     public static final int RECENT_TO_HOURS = 240;
-    /** 分档二：下单 24 小时以后 → 每 4 小时查一次，**不设上限**（一直查到入库为止） */
+    /** 分档二：下单 240 小时（**10 天**）以后 → 每 4 小时查一次，**不设上限**（一直查到入库为止） */
     public static final int AGING_TO_HOURS = Integer.MAX_VALUE;
     private static final String STATUS_FOLLOWED = "已跟单";
     private static final String STATUS_REFUNDED = "被退款";
@@ -103,7 +103,7 @@ public class RefundCheckService {
         return marked;
     }
 
-    /** 窗口文字：0~24h / 24~∞h（避免日志里出现 2147483647） */
+    /** 窗口文字：0~240h / 240~∞h（避免日志里出现 2147483647） */
     public static String windowLabel(int fromHours, int toHours) {
         String to = toHours == Integer.MAX_VALUE ? "∞" : String.valueOf(toHours);
         return Math.max(fromHours, 0) + "~" + to + "h";

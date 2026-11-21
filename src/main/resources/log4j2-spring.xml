@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Log4j2 配置：控制台输出 + app.log 文件日志（超 10MB 滚动，只保留 2 个） -->
+<!-- Log4j2 配置：控制台输出 + app.log 文件日志（超 100MB 滚动，归档保留 10 个） -->
 <Configuration status="WARN">
     <Properties>
         <Property name="LOG_PATTERN">%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{40} - %msg%n</Property>
@@ -11,14 +11,14 @@
             <PatternLayout pattern="${LOG_PATTERN}"/>
         </Console>
 
-        <!-- 文件：app.log；超 10MB 滚动到 app_yyyyMMdd_N.log，只保留 3 个（app.log + 1 个归档），重启追加写 -->
+        <!-- 文件：app.log；超 100MB 滚动到 app_yyyyMMdd_N.log，归档保留 10 个（加当前 app.log 共 11 个文件，最大约占 1.1GB），重启追加写 -->
         <RollingFile name="RollingFile" fileName="app.log"
                      filePattern="app_%d{yyyyMMdd}_%i.log" append="true">
             <PatternLayout pattern="${LOG_PATTERN}"/>
             <Policies>
-                <SizeBasedTriggeringPolicy size="10 MB"/>
+                <SizeBasedTriggeringPolicy size="100 MB"/>
             </Policies>
-            <DefaultRolloverStrategy max="2"/>
+            <DefaultRolloverStrategy max="10"/>
         </RollingFile>
     </Appenders>
 

@@ -22,9 +22,21 @@ public class GlobalExceptionHandler {
     /** 上传文件超过大小限制（发生在进入 Controller 之前的 multipart 解析阶段） */
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<Map<String, Object>> handleMaxUpload(MaxUploadSizeExceededException e) {
-        log.error("上传文件超过大小限制", e);
+        log.warn("上传文件超过大小限制：{}", e.getMessage());
         Map<String, Object> body = new HashMap<>();
         body.put("error", "文件超过大小限制");
+        return ResponseEntity.badRequest().body(body);
+    }
+
+    /**
+     * 业务校验失败（口令错误、参数不合法、越权等）：这是「用户输入问题」，不是系统异常。
+     * 只记一行 WARN、**不打堆栈**，避免刷满 ERROR 日志。
+     */
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<Map<String, Object>> handleBadRequest(IllegalArgumentException e) {
+        log.warn("请求被拒绝：{}", e.getMessage());
+        Map<String, Object> body = new HashMap<>();
+        body.put("error", e.getMessage() == null ? "参数不合法" : e.getMessage());
         return ResponseEntity.badRequest().body(body);
     }
 

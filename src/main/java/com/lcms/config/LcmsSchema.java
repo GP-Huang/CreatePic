@@ -49,6 +49,10 @@ public class LcmsSchema {
         if (!accountCols.contains("take_address")) {
             jdbc.execute("ALTER TABLE lcms_account ADD COLUMN take_address TEXT");
         }
+        // 地址段编号清单（与 take_address 同序同长度，如 rand1,rand2,fq,fd,nearby,community；老数据为空）
+        if (!accountCols.contains("addr_codes")) {
+            jdbc.execute("ALTER TABLE lcms_account ADD COLUMN addr_codes TEXT");
+        }
 
         jdbc.execute("CREATE TABLE IF NOT EXISTS lcms_order (" +
                 "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
@@ -118,6 +122,10 @@ public class LcmsSchema {
         // 到货时间：跟单员点「已到货」的那一刻（库管「到货超 36 小时未取件」的计时起点）
         if (!orderCols.contains("arrived_time")) {
             jdbc.execute("ALTER TABLE lcms_order ADD COLUMN arrived_time TEXT");
+        }
+        // 下单地址的段编号清单（下单时从账号复制，与 order_address 同序同长度：老数据为空）
+        if (!orderCols.contains("addr_codes")) {
+            jdbc.execute("ALTER TABLE lcms_order ADD COLUMN addr_codes TEXT");
         }
 
         jdbc.execute("CREATE TABLE IF NOT EXISTS lcms_person (" +
@@ -239,6 +247,35 @@ public class LcmsSchema {
         if (!delCols.contains("arrived_time")) {
             jdbc.execute("ALTER TABLE lcms_order_delete ADD COLUMN arrived_time TEXT");
         }
+        // 改单备份也要带上地址段编号，否则还原后无法确定哪段是「小区地址」
+        if (!delCols.contains("addr_codes")) {
+            jdbc.execute("ALTER TABLE lcms_order_delete ADD COLUMN addr_codes TEXT");
+        }
+
+        // ===== 地址按钮配置（取号页地址按钮：随机地址 N 个 / 飞区 / 飞区详细 / 附近地址 / 小区地址） =====
+        // rule 存生成规则 JSON（各类按钮字段不同，不强求统一）；sort_no 小的先拼，空段生成时会跳过
+        jdbc.execute("CREATE TABLE IF NOT EXISTS lcms_addr_slot (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                "code TEXT NOT NULL UNIQUE, " +
+                "label TEXT, " +
+                "sort_no INTEGER NOT NULL DEFAULT 100, " +
+                "enabled INTEGER NOT NULL DEFAULT 1, " +
+                "kind TEXT NOT NULL DEFAULT 'random', " +
+                "rule TEXT, " +
+                "remark TEXT, " +
+                "created_at TEXT, " +
+                "updated_at TEXT)");
+        // 默认配置（只在首次插入，已有配置不会被覆盖）
+        seedAddrSlot("rand1", "随机地址 1", 10, "{\"rule\":\"hz\"}");
+        seedAddrSlot("rand2", "随机地址 2", 20, "{\"rule\":\"hz\"}");
+        seedAddrSlot("rand3", "随机地址 3", 30, "{\"rule\":\"hz\"}");
+        seedAddrSlot("fq", "飞区", 800, "{\"name\":\"\",\"phone\":\"\",\"province\":\"浙江省\",\"city\":\"杭州市\"}");
+        seedAddrSlot("fd", "飞区详细", 810,
+                "{\"prefix\":\"杭州市 西湖区 丰潭路 西斗门 湖畔莲花港家园\",\"areaMax\":0,\"buildingMax\":18,\"floorMax\":6,\"roomMax\":0,\"code\":\"\"}");
+        seedAddrSlot("nearby", "附近地址", 820, "{}");
+        seedAddrSlot("community", "小区地址", 830,
+                "{\"name\":\"迪\",\"phone\":\"19883177569\",\"region\":\"浙江省杭州市西湖区古荡街道\",\"detail\":\"湖畔莲花港家园\","
+                        + "\"areaMax\":0,\"buildingMax\":30,\"floorMax\":4,\"roomMax\":999,\"code\":\"\"}");
 
         // 快递事件流水：跟单员/库管每次动作记一行，用于历史回溯与「哪些店铺/产品难维护」统计
         jdbc.execute("CREATE TABLE IF NOT EXISTS lcms_order_express_log (" +
@@ -281,6 +318,25 @@ public class LcmsSchema {
                 "updated_at TEXT)");
         jdbc.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_lcms_column_config_uniq " +
                 "ON lcms_column_config(page, table_name, column_name)");
+
+        // 跟单页三个 Tab 的时间门槛配置（启动时由 FollowerDelayConfig 读一次；改库需重启生效）
+        jdbc.execute("CREATE TABLE IF NOT EXISTS lcms_follower_delay (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                "config_key TEXT NOT NULL, " +
+                "config_name TEXT, " +
+                "hours INTEGER NOT NULL DEFAULT 0, " +
+                "created_at TEXT, " +
+                "updated_at TEXT)");
+        jdbc.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_lcms_follower_delay_key ON lcms_follower_delay(config_key)");
+        // 种子数据：只在缺行时插入（INSERT OR IGNORE），绝不覆盖手工改过的值
+        seedFollowerDelay("address_first", "需改地址·没有快递单号（小时）", 4);
+        seedFollowerDelay("track_first", "需要跟踪·首次（填完快递单号后，小时）", 24);
+        seedFollowerDelay("track_retry", "未到货·派送中 / 改地址失败（小时）", 8);
+        seedFollowerDelay("track_retry_nextday", "未到货·隔日达（小时）", 24);
+        seedFollowerDelay("track_retry_48h", "未到货·48 小时档（小时）", 48);
+        // 漏单匹配入库的轮询间隔（分钟级 tick，到点才真正匹配；下限 1 小时）
+        seedFollowerDelay("miss_match", "漏单匹配入库·每隔几小时重试一次（小时，下限 1）", 1);
+
         // 老库补列：漏单留证图（文件名）
         List<String> missCols = jdbc.query("PRAGMA table_info(lcms_miss_express)", (rs, i) -> rs.getString("name"));
         if (!missCols.contains("image")) {
@@ -433,7 +489,8 @@ public class LcmsSchema {
      *  1) order_record.commission 为空/0，且 payAmount>0、commissionRate>0 → ROUND(payAmount * commissionRate / 100, 2)
      *     （只对返利单生效；直下商品等普通单没有返利数据，不动）
      *  2) lcms_order.pay_amount / rebate_amount / rebate_rate 为空 → 按订单号从 order_record 回填
-     *     已有值不覆盖；匹配不到 order_record 的普通单保持为空
+     *     <b>只补「已跟单」的订单</b>：直下商品 / 商城下单 / 商城跟单失败 本来就没有返利数据，
+     *     补了也是空，还会让每 5 分钟的定时任务反复「补 N 行」（日志噪音 + 无谓写库）。
      */
     public void backfillAmounts() {
         if (!tableExists("order_record")) {
@@ -445,17 +502,27 @@ public class LcmsSchema {
             return;
         }
         try {
+            // ① order_record.commission：算得出来才补（算出 0.00 视为算不出来，不再反复命中）
             int fixedCommission = jdbc.update(
                     "UPDATE order_record SET commission = ROUND(payAmount * commissionRate / 100, 2) " +
-                    "WHERE (commission IS NULL OR commission = 0) AND payAmount > 0 AND commissionRate > 0");
+                    "WHERE (commission IS NULL OR commission = 0) AND payAmount > 0 AND commissionRate > 0 " +
+                    "  AND ROUND(payAmount * commissionRate / 100, 2) > 0");
+            // ② lcms_order：逐字段「目标为空 且 对应源有值」才更新；
+            //    order_record 里该字段本身为空（如 FSG 单没有佣金率）→ 直接跳过，避免每 5 分钟重复写同一批空值。
+            String paySrc    = "(SELECT r.payAmount      FROM order_record r WHERE r.orderId = lcms_order.order_no LIMIT 1)";
+            String rebateSrc = "(SELECT r.commission     FROM order_record r WHERE r.orderId = lcms_order.order_no LIMIT 1)";
+            String rateSrc   = "(SELECT r.commissionRate FROM order_record r WHERE r.orderId = lcms_order.order_no LIMIT 1)";
             int filledOrder = jdbc.update(
                     "UPDATE lcms_order SET " +
-                    "pay_amount    = COALESCE(NULLIF(TRIM(pay_amount), ''),    (SELECT r.payAmount      FROM order_record r WHERE r.orderId = lcms_order.order_no LIMIT 1)), " +
-                    "rebate_amount = COALESCE(NULLIF(TRIM(rebate_amount), ''), (SELECT r.commission     FROM order_record r WHERE r.orderId = lcms_order.order_no LIMIT 1)), " +
-                    "rebate_rate   = COALESCE(NULLIF(TRIM(rebate_rate), ''),   (SELECT r.commissionRate FROM order_record r WHERE r.orderId = lcms_order.order_no LIMIT 1)) " +
-                    "WHERE (IFNULL(TRIM(pay_amount), '') = '' OR IFNULL(TRIM(rebate_amount), '') = '' " +
-                    "       OR IFNULL(TRIM(rebate_rate), '') = '') " +
-                    "  AND EXISTS (SELECT 1 FROM order_record r WHERE r.orderId = lcms_order.order_no)");
+                    "pay_amount    = COALESCE(NULLIF(TRIM(pay_amount), ''),    " + paySrc + "), " +
+                    "rebate_amount = COALESCE(NULLIF(TRIM(rebate_amount), ''), " + rebateSrc + "), " +
+                    "rebate_rate   = COALESCE(NULLIF(TRIM(rebate_rate), ''),   " + rateSrc + ") " +
+                    "WHERE (IFNULL(TRIM(pay_amount), '') = ''    AND IFNULL(TRIM(" + paySrc + "), '') <> '' " +
+                    "    OR IFNULL(TRIM(rebate_amount), '') = '' AND IFNULL(TRIM(" + rebateSrc + "), '') <> '' " +
+                    "    OR IFNULL(TRIM(rebate_rate), '') = ''   AND IFNULL(TRIM(" + rateSrc + "), '') <> '') " +
+                    "  AND EXISTS (SELECT 1 FROM order_record r WHERE r.orderId = lcms_order.order_no) " +
+                    // 只补「已跟单」：其它状态没有返利金额可补
+                    "  AND status IN (SELECT id FROM lcms_status WHERE TRIM(name) = '已跟单')");
             if (fixedCommission > 0 || filledOrder > 0) {
                 log.info("金额自动补齐：order_record.commission 补 {} 行，lcms_order 金额补 {} 行", fixedCommission, filledOrder);
             }
@@ -717,5 +784,27 @@ public class LcmsSchema {
         } else {
             jdbc.update("INSERT INTO lcms_status (name) VALUES (?)", name);
         }
+    }
+
+    /**
+     * 跟单时间配置种子：只在 config_key 不存在时插入（INSERT OR IGNORE），
+     * 绝不覆盖用户手工改过的 hours。
+     */
+    private void seedFollowerDelay(String key, String name, int hours) {
+        jdbc.update("INSERT OR IGNORE INTO lcms_follower_delay " +
+                        "(config_key, config_name, hours, created_at, updated_at) " +
+                        "VALUES (?, ?, ?, datetime('now','localtime'), datetime('now','localtime'))",
+                key, name, hours);
+    }
+
+    /**
+     * 地址按钮配置种子：只在 code 不存在时插入（INSERT OR IGNORE），绝不覆盖用户改过的配置。
+     * rule 是各类按钮各自结构的 JSON；enabled 默认启用。
+     */
+    private void seedAddrSlot(String code, String label, int sortNo, String rule) {
+        jdbc.update("INSERT OR IGNORE INTO lcms_addr_slot " +
+                        "(code, label, sort_no, enabled, kind, rule, created_at, updated_at) " +
+                        "VALUES (?, ?, ?, 1, 'random', ?, datetime('now','localtime'), datetime('now','localtime'))",
+                code, label, sortNo, rule);
     }
 }

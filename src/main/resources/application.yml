@@ -3,6 +3,12 @@ server:
   tomcat:
     # 慢速上传（大文件/手机弱网）时不超时：默认 60s 会导致 SocketTimeoutException 上传失败
     connection-timeout: 1800s
+  # 响应压缩：线上 5Mbps 出口下 /api/lcms/order/list 约 414KB 明文 → gzip 后约 35KB
+  # （只压响应体，不影响任何业务逻辑；客户端不支持 gzip 时自动跳过）
+  compression:
+    enabled: true
+    min-response-size: 1024
+    mime-types: application/json,application/javascript,text/css,text/html,text/plain,text/xml,application/xml
 
 spring:
   servlet:
@@ -80,7 +86,14 @@ jihua:
 # 房间（多人隔离：快递 + 中转站）配置
 room:
   work-dir: ./data/room
-  admin-key: ${ROOM_ADMIN_KEY:hgp123456}
+  # 口令只从环境变量来（start.sh 里 export ROOM_ADMIN_KEY），jar 内不再保留默认值
+  admin-key: ${ROOM_ADMIN_KEY:}
+
+# LCMS 后台：导航是否显示「SQL」入口
+#   环境变量 SHOW_SQL=Y（也兼容 ShowSql=Y）；Y/YES/1/TRUE 才显示，不配或其它值都不显示。
+#   本地 jar 启动也可用命令行参数 --lcms.show-sql=Y
+lcms:
+  show-sql: ${SHOW_SQL:${ShowSql:N}}
 
 # 文字中转站（电脑输入 → 手机复制）配置
 zzz:
@@ -90,37 +103,40 @@ zzz:
 kuaidi:
   work-dir: ./data/kuaidi
 
-# ===== 商城平台账号（登录用；密码建议走环境变量，不要提交到仓库）=====
+# ===== 商城平台账号（登录用）=====
+# 账号密码**不再有默认值**：全部由 start.sh 里的 export DXT_USERNAME / DXT_PASSWORD 注入，jar 内不留真实账号
+# 缺环境变量 → 该平台登录失败，取号报单会提示「商城平台未登录/不可用」
 dxt:
   base-url: ${DXT_BASE_URL:https://ch.miro13141927.com/api}
-  username: ${DXT_USERNAME:13155870330}
-  password: ${DXT_PASSWORD:HMCLH123456}
+  username: ${DXT_USERNAME:}
+  password: ${DXT_PASSWORD:}
   work-dir: ./data/shangcheng/dxt
 
 fsg:
   base-url: ${FSG_BASE_URL:https://ats.lanjingads.com}
-  username: ${FSG_USERNAME:crmhgp}
-  password: ${FSG_PASSWORD:HMCLH123456}
+  username: ${FSG_USERNAME:}
+  password: ${FSG_PASSWORD:}
   rid: ${FSG_RID:147}
   work-dir: ./data/shangcheng/fsg
 
 zds:
   base-url: ${ZDS_BASE_URL:https://api.subsidy.product.fudai.life}
-  username: ${ZDS_USERNAME:13155870330}
-  password: ${ZDS_PASSWORD:HMCLH123456}
+  username: ${ZDS_USERNAME:}
+  password: ${ZDS_PASSWORD:}
   from-uid: ${ZDS_FROM_UID:w5g5wr74gn}
   work-dir: ./data/shangcheng/zds
 
 # BPS 商城（bpsheab）：只做选品接入（商家管理 → shop 表 market=bps），无验证码登录
 bps:
   base-url: ${BPS_BASE_URL:https://api.bpshe.com/}
-  username: ${BPS_USERNAME:2234567890}
-  password: ${BPS_PASSWORD:123456}
+  username: ${BPS_USERNAME:}
+  password: ${BPS_PASSWORD:}
   work-dir: ./data/shangcheng/bps
 
 # 选品后台（/xgcp.html）：独立入口密码，只放行 BPS 商城 + 地址库
 xgcp:
-  password: ${XGCP_PASSWORD:654321}
+  # 口令只从环境变量来（start.sh 里 export XGCP_PASSWORD），jar 内不再保留默认值
+  password: ${XGCP_PASSWORD:}
 
 logging:
   level:

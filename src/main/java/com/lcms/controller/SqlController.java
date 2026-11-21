@@ -28,18 +28,36 @@ public class SqlController {
     private final String password;
     private final com.database.DatabaseBackupScheduler backupScheduler;
 
-    public SqlController(JdbcTemplate jdbc, @Value("${lcms.sql-password:hgp123456}") String password,
+    public SqlController(JdbcTemplate jdbc, @Value("${lcms.sql-password:}") String password,
                          com.database.DatabaseBackupScheduler backupScheduler) {
         this.jdbc = jdbc;
         this.password = password;
         this.backupScheduler = backupScheduler;
+        if (password == null || password.isBlank()) {
+            log.warn("未配置 SQL 口令（环境变量 LCMS_SQL_PASSWORD 为空）：SQL 执行与「手动备份」接口将全部拒绝"
+                    + "（定时自动备份由 DatabaseBackupScheduler 负责，不受影响）");
+        }
+    }
+
+    /** 未配置口令时一律拒绝（避免空串空对空）；配置来源：环境变量 LCMS_SQL_PASSWORD */
+    private boolean passwordOk(String pwd) {
+        boolean ok = password != null && !password.isBlank() && pwd != null && pwd.equals(password);
+        if (!ok) {
+            // 排查用：把（错误的）输入原样记下来，方便看出是拼错 / 多了空格 / 大小写
+            log.warn("SQL 口令错误：输入口令=[{}]（长度={}，期望长度={}）",
+                    pwd == null ? "<null>" : pwd, pwd == null ? 0 : pwd.length(),
+                    password == null ? 0 : password.length());
+        }
+        return ok;
     }
 
     /** 立即备份一次数据库（整库），返回文件名；参数：{password} */
     @PostMapping("/api/lcms/sql/backup")
     public Map<String, Object> backup(@RequestBody(required = false) Map<String, String> body) {
         String pwd = body == null ? null : body.get("password");
-        if (pwd == null || !pwd.equals(password)) {
+        if (!passwordOk(pwd)) {
+            log.warn("SQL 备份被拒：{}", password == null || password.isBlank()
+                    ? "未配置口令（环境变量 LCMS_SQL_PASSWORD 为空）" : "密码错误");
             return Resp.err("密码错误");
         }
         try {
@@ -54,8 +72,9 @@ public class SqlController {
     public Map<String, Object> execute(@RequestBody Map<String, String> body) {
         String pwd = body == null ? null : body.get("password");
         String sql = body == null ? null : body.get("sql");
-        if (pwd == null || !pwd.equals(password)) {
-            log.warn("SQL 执行：密码错误");
+        if (!passwordOk(pwd)) {
+            log.warn("SQL 执行被拒：{}", password == null || password.isBlank()
+                    ? "未配置口令（环境变量 LCMS_SQL_PASSWORD 为空）" : "密码错误");
             return Resp.err("密码错误");
         }
         if (sql == null || sql.isBlank()) {

@@ -101,7 +101,7 @@
   <div id="panelPending">
     <div class="search-row" id="pendingSearch">
       <input id="qLeft" placeholder="快递单号 / 订单号" autocomplete="off">
-      <input id="qRight" placeholder="取件码 / 产品" autocomplete="off">
+      <input id="qRight" placeholder="取件码 / 产品 / 到货备注" autocomplete="off">
     </div>
     <div id="pendingList"><div class="card"><div class="empty">加载中…</div></div></div>
   </div>
@@ -146,6 +146,48 @@
     <button class="modal-close" onclick="closeHist()" aria-label="关闭">✕</button>
     <h3>历史快递单号</h3>
     <div id="histBody"><div class="acct-loading">读取中…</div></div>
+  </div>
+</div>
+
+<!-- 到货备注：修改 -->
+<div class="modal" id="remarkModal">
+  <div class="modal-card">
+    <button class="modal-close" onclick="closeRemarkEdit()" aria-label="关闭">✕</button>
+    <h3>修改到货备注</h3>
+    <div class="sub" id="remarkSub">留空表示清空备注；保存后会在历史里留一条记录。</div>
+    <input id="remarkInput" maxlength="200" placeholder="到货备注（最多 200 字）">
+    <button class="btn" onclick="saveRemark()">保存</button>
+    <button class="btn ghost" style="margin-top:8px" onclick="closeRemarkEdit()">取消</button>
+  </div>
+</div>
+
+<!-- 到货备注：历史 -->
+<div class="modal" id="remarkHistModal">
+  <div class="modal-card acct-modal">
+    <button class="modal-close" onclick="closeRemarkHistory()" aria-label="关闭">✕</button>
+    <h3>历史到货备注</h3>
+    <div id="remarkHistBody"><div class="acct-loading">读取中…</div></div>
+  </div>
+</div>
+
+<!-- 取件码：修改 -->
+<div class="modal" id="codeModal">
+  <div class="modal-card">
+    <button class="modal-close" onclick="closeCodeEdit()" aria-label="关闭">✕</button>
+    <h3>修改取件码</h3>
+    <div class="sub" id="codeSub">留空表示清空；保存后会在历史里留一条记录。</div>
+    <input id="codeInput" maxlength="40" placeholder="取件码（最多 40 字）">
+    <button class="btn" onclick="saveCode()">保存</button>
+    <button class="btn ghost" style="margin-top:8px" onclick="closeCodeEdit()">取消</button>
+  </div>
+</div>
+
+<!-- 取件码：历史 -->
+<div class="modal" id="codeHistModal">
+  <div class="modal-card acct-modal">
+    <button class="modal-close" onclick="closeCodeHistory()" aria-label="关闭">✕</button>
+    <h3>历史取件码</h3>
+    <div id="codeHistBody"><div class="acct-loading">读取中…</div></div>
   </div>
 </div>
 
@@ -253,15 +295,33 @@ function scheduleRefreshPending(delay) {
 function pendingFiltered() {
   const q1 = String(document.getElementById('qLeft').value || '').trim().toLowerCase();
   const q2 = String(document.getElementById('qRight').value || '').trim().toLowerCase();
-  return pendingOrders.filter(o => {
+  const list = pendingOrders.filter(o => {
     const ok1 = !q1
       || String(o.expressNo || '').toLowerCase().includes(q1)
       || String(o.orderNo || '').toLowerCase().includes(q1);
     const ok2 = !q2
       || String(o.pickupCode || '').toLowerCase().includes(q2)
-      || String(o.product || '').toLowerCase().includes(q2);
+      || String(o.product || '').toLowerCase().includes(q2)
+      || String(o.arrivedRemark || '').toLowerCase().includes(q2);
     return ok1 && ok2;
   });
+  // 排序：① 超时（到货超 OVERDUE_HOURS 仍未取件）全部置顶；② 其余按「到货时间 / 录单时间」由早到晚；
+  // 时间缺失的排最后。用前端算，是为了和卡片标红用同一个阈值（不用在 SQL 里再写一遍 36）。
+  list.sort((a, b) => {
+    const oa = overdueHours(a) != null ? 1 : 0;
+    const ob = overdueHours(b) != null ? 1 : 0;
+    if (oa !== ob) return ob - oa;
+    return baseTimeValue(a) - baseTimeValue(b);
+  });
+  return list;
+}
+
+/** 计时起点的时间戳（毫秒）；解析失败给 Infinity，保证排在最后 */
+function baseTimeValue(o) {
+  const s = overdueBaseTime(o);
+  if (!s) return Infinity;
+  const d = new Date(String(s).replace(' ', 'T'));
+  return isNaN(d.getTime()) ? Infinity : d.getTime();
 }
 
 function renderPendingList() {
@@ -328,10 +388,30 @@ function orderBlock(o) {
       esc(overdueBaseTime(o)) + '（已 ' + Math.floor(oh) + ' 小时）</span></div>';
   }
   if (o.pickupCode) {
-    h += '<div class="kv"><span class="k">取件码</span><span class="v"><b>' + esc(o.pickupCode) + '</b></span></div>';
+    // 只有 1 条流水时它就是当前展示的取件码，不算历史，不显示历史按钮
+    h += '<div class="kv"><span class="k">取件码</span><span class="v"><b>' + esc(o.pickupCode) + '</b></span>' +
+      '<button class="lnk-btn" onclick="openCodeEdit(' + o.id + ')">修改</button>' +
+      (Number(o.pickupCodeCount) > 1
+        ? '<button class="lnk-btn" onclick="openCodeHistory(' + o.id + ')">历史 ' + o.pickupCodeCount + '</button>'
+        : '') +
+      '</div>';
   }
   if (o.arrivedRemark) {
-    h += '<div class="kv"><span class="k">到货备注</span><span class="v">' + esc(o.arrivedRemark) + '</span></div>';
+    // 只有 1 条流水时它就是当前展示的这条，没有「变更过」的历史，不显示历史按钮
+    h += '<div class="kv"><span class="k">到货备注</span><span class="v">' + esc(o.arrivedRemark) + '</span>' +
+      '<button class="lnk-btn" onclick="openRemarkEdit(' + o.id + ')">修改</button>' +
+      (Number(o.arrivedRemarkCount) > 1
+        ? '<button class="lnk-btn" onclick="openRemarkHistory(' + o.id + ')">历史 ' + o.arrivedRemarkCount + '</button>'
+        : '') +
+      '</div>';
+  } else {
+    // 没有备注也允许库管补一条
+    h += '<div class="kv"><span class="k">到货备注</span><span class="v">—</span>' +
+      '<button class="lnk-btn" onclick="openRemarkEdit(' + o.id + ')">添加</button>' +
+      (Number(o.arrivedRemarkCount) > 1
+        ? '<button class="lnk-btn" onclick="openRemarkHistory(' + o.id + ')">历史 ' + o.arrivedRemarkCount + '</button>'
+        : '') +
+      '</div>';
   }
   if (o.arrivedImage) {
     h += '<div class="kv"><span class="k">到货图片</span><span class="v">' +
@@ -422,6 +502,148 @@ async function openExpressHistory(orderId) {
 
 function closeHist() {
   document.getElementById('histModal').classList.remove('show');
+}
+
+// ==================== 到货备注：修改 / 历史 ====================
+
+let remarkEditingId = null;
+
+/** 卡片「修改 / 添加」：弹出备注编辑框（回填当前值） */
+function openRemarkEdit(orderId) {
+  const o = pendingOrders.find(x => String(x.id) === String(orderId));
+  if (!o) return;
+  remarkEditingId = o.id;
+  document.getElementById('remarkInput').value = String(o.arrivedRemark || '');
+  document.getElementById('remarkSub').textContent =
+    o.orderNo + ' · 留空表示清空备注；保存后会在历史里留一条记录。';
+  document.getElementById('remarkModal').classList.add('show');
+  const inp = document.getElementById('remarkInput');
+  setTimeout(() => inp.focus(), 80);
+}
+
+function closeRemarkEdit() {
+  remarkEditingId = null;
+  document.getElementById('remarkModal').classList.remove('show');
+}
+
+/** 保存备注：只改 arrived_remark，并记一条「到货备注」流水 */
+async function saveRemark() {
+  const id = remarkEditingId;
+  if (id == null) return;
+  const val = String(document.getElementById('remarkInput').value || '').trim();
+  if (val.length > 200) { toast('备注最多 200 字', 'err'); return; }
+  try {
+    await api(W + '/arrived-remark', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ orderId: id, remark: val })
+    });
+    const o = pendingOrders.find(x => String(x.id) === String(id));
+    if (o) {
+      o.arrivedRemark = val;
+      o.arrivedRemarkCount = Number(o.arrivedRemarkCount || 0) + 1;
+    }
+    closeRemarkEdit();
+    renderPendingList();
+    toast('已保存到货备注', 'ok');
+  } catch (e) {
+    toast(e.message, 'err');
+  }
+}
+
+/** 卡片「历史 N」：到货备注的修改历史（新的在前） */
+async function openRemarkHistory(orderId) {
+  const box = document.getElementById('remarkHistBody');
+  box.innerHTML = '<div class="acct-loading">读取中…</div>';
+  document.getElementById('remarkHistModal').classList.add('show');
+  try {
+    const d = await api(W + '/arrived-remark-history?orderId=' + encodeURIComponent(orderId));
+    const list = Array.isArray(d) ? d : ((d && d.data) || []);
+    box.innerHTML = list.length
+      ? list.map(x =>
+          '<div class="acct-row"><span class="k">' + esc(String(x.createdAt || '').slice(5, 16)) + '</span>' +
+          '<span class="v">' + esc(x.remark || '（已清空）') +
+          (x.follower ? '<br><span style="color:#9aa0b4">操作人：' + esc(x.follower) + '</span>' : '') +
+          '</span></div>').join('')
+      : '<div class="acct-loading">这个订单还没有修改过到货备注</div>';
+  } catch (e) {
+    box.innerHTML = '<div class="acct-loading">' + esc(e.message) + '</div>';
+  }
+}
+
+function closeRemarkHistory() {
+  document.getElementById('remarkHistModal').classList.remove('show');
+}
+
+// ==================== 取件码：修改 / 历史 ====================
+
+let codeEditingId = null;
+
+/** 卡片「修改」：弹出取件码编辑框（回填当前值） */
+function openCodeEdit(orderId) {
+  const o = pendingOrders.find(x => String(x.id) === String(orderId));
+  if (!o) return;
+  codeEditingId = o.id;
+  document.getElementById('codeInput').value = String(o.pickupCode || '');
+  document.getElementById('codeSub').textContent =
+    o.orderNo + ' · 留空表示清空；保存后会在历史里留一条记录。';
+  document.getElementById('codeModal').classList.add('show');
+  const inp = document.getElementById('codeInput');
+  setTimeout(() => inp.focus(), 80);
+}
+
+function closeCodeEdit() {
+  codeEditingId = null;
+  document.getElementById('codeModal').classList.remove('show');
+}
+
+/** 保存取件码：只改 pickup_code，并记一条「取件码」流水 */
+async function saveCode() {
+  const id = codeEditingId;
+  if (id == null) return;
+  const val = String(document.getElementById('codeInput').value || '').trim();
+  if (val.length > 40) { toast('取件码最多 40 字', 'err'); return; }
+  try {
+    await api(W + '/pickup-code', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ orderId: id, pickupCode: val })
+    });
+    const o = pendingOrders.find(x => String(x.id) === String(id));
+    if (o) {
+      o.pickupCode = val;
+      o.pickupCodeCount = Number(o.pickupCodeCount || 0) + 1;
+    }
+    closeCodeEdit();
+    renderPendingList();
+    toast('已保存取件码', 'ok');
+  } catch (e) {
+    toast(e.message, 'err');
+  }
+}
+
+/** 卡片「历史 N」：取件码修改历史（新的在前） */
+async function openCodeHistory(orderId) {
+  const box = document.getElementById('codeHistBody');
+  box.innerHTML = '<div class="acct-loading">读取中…</div>';
+  document.getElementById('codeHistModal').classList.add('show');
+  try {
+    const d = await api(W + '/pickup-code-history?orderId=' + encodeURIComponent(orderId));
+    const list = Array.isArray(d) ? d : ((d && d.data) || []);
+    box.innerHTML = list.length
+      ? list.map(x =>
+          '<div class="acct-row"><span class="k">' + esc(String(x.createdAt || '').slice(5, 16)) + '</span>' +
+          '<span class="v"><b>' + esc(x.code || '（已清空）') + '</b>' +
+          (x.follower ? '<br><span style="color:#9aa0b4">操作人：' + esc(x.follower) + '</span>' : '') +
+          '</span></div>').join('')
+      : '<div class="acct-loading">这个订单还没有修改过取件码</div>';
+  } catch (e) {
+    box.innerHTML = '<div class="acct-loading">' + esc(e.message) + '</div>';
+  }
+}
+
+function closeCodeHistory() {
+  document.getElementById('codeHistModal').classList.remove('show');
 }
 
 /** 字段顺序与跟单页一致：账号编号 → 抖音号 → 手机号 → 邮箱 → 密码 → 验证码链接 → 登陆方式；空值不显示 */
@@ -667,7 +889,7 @@ async function submitScan(code, blob) {
     } else if (d.missed) {
       rollback();
       Scan.sound('dup');
-      setResult('已经录该快递', 'err');
+      setResult('[异常快递]已记录，等待跟单员补单号后自动入库', 'err');
       document.getElementById('code').value = '';
     } else {
       Scan.sound('ok');

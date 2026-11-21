@@ -4,6 +4,8 @@ import com.database.shangcheng.OrderRecord;
 import com.database.shangcheng.Shop;
 import com.database.shangcheng.ShopRepository;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.shangcheng.bps.service.BpsAuthService;
+import com.shangcheng.bps.service.BpsClient;
 import com.shangcheng.dxt.service.DxtAuthService;
 import com.shangcheng.dxt.service.DxtClient;
 import com.shangcheng.fsg.service.FsgAuthService;
@@ -24,12 +26,15 @@ import java.util.List;
  *  - dxt：POST /orders/claim/search（查）、POST /orders/claim/report（报单提交）
  *  - fsg：POST /prod-api/orders/report/list（报单查询，无独立提交接口，查询即报单）
  *  - zds：GET  /user/reportRecord/index（查）、POST /user/reportRecord/commit（提交认领）
+ *  - bps：POST mall/bdOrderReport/queryOrderSimpleByOrderSnList（查）、
+ *         POST mall/bdOrderReport/addOrderReportWeb（报单提交，只传订单号）
  *
  * 判定「已跟单」：
  *  - dxt/fsg：status ∈ {1, 4}
  *  - zds：bind_status == 2（已绑定）
+ *  - bps：reportStatus == 1（已跟单）
  *
- * 返回 null 表示三平台均未跟单（= 直下商品）。
+ * 返回 null 表示各平台均未跟单（= 直下商品）。
  */
 @Service
 public class ReportService {
@@ -39,24 +44,30 @@ public class ReportService {
     private final DxtClient dxtClient;
     private final FsgClient fsgClient;
     private final ZdsClient zdsClient;
+    private final BpsClient bpsClient;
     private final DxtAuthService dxtAuth;
     private final FsgAuthService fsgAuth;
     private final ZdsAuthService zdsAuth;
+    private final BpsAuthService bpsAuth;
     private final ShopRepository shopRepository;
 
     public ReportService(DxtClient dxtClient,
                          FsgClient fsgClient,
                          ZdsClient zdsClient,
+                         BpsClient bpsClient,
                          DxtAuthService dxtAuth,
                          FsgAuthService fsgAuth,
                          ZdsAuthService zdsAuth,
+                         BpsAuthService bpsAuth,
                          ShopRepository shopRepository) {
         this.dxtClient = dxtClient;
         this.fsgClient = fsgClient;
         this.zdsClient = zdsClient;
+        this.bpsClient = bpsClient;
         this.dxtAuth = dxtAuth;
         this.fsgAuth = fsgAuth;
         this.zdsAuth = zdsAuth;
+        this.bpsAuth = bpsAuth;
         this.shopRepository = shopRepository;
     }
 
@@ -92,6 +103,10 @@ public class ReportService {
             return new ReportOutcome(r, issues);
         }
         r = queryZds(orderNo, issues);
+        if (r != null) {
+            return new ReportOutcome(r, issues);
+        }
+        r = queryBps(orderNo, issues);
         return new ReportOutcome(r, issues);
     }
 
@@ -120,6 +135,7 @@ public class ReportService {
     private void submitAll(String orderNo) {
         submitDxt(orderNo);
         submitZds(orderNo);
+        submitBps(orderNo);
         // fsg 无独立提交接口：POST /prod-api/orders/report/list 查询即报单
     }
 
@@ -144,6 +160,20 @@ public class ReportService {
             zdsClient.reportRecordCommit(token, orderNo);
         } catch (Exception e) {
             log.warn("zds 报单提交失败（忽略，继续查单）orderNo={}: {}", orderNo, e.getMessage());
+        }
+    }
+
+    /** bps 报单：body {qdAccountId, thirdOrderSnList}，重复/无效由上游分类，不抛错 */
+    private void submitBps(String orderNo) {
+        String token = bpsAuth.currentToken();
+        String userId = bpsAuth.currentUserId();
+        if (blank(token) || blank(userId)) {
+            return;
+        }
+        try {
+            bpsClient.addOrderReport(token, userId, userId, List.of(orderNo));
+        } catch (Exception e) {
+            log.warn("bps 报单提交失败（忽略，继续查单）orderNo={}: {}", orderNo, e.getMessage());
         }
     }
 
@@ -298,6 +328,70 @@ public class ReportService {
             issues.add("ZDS 查询异常");
             return null;
         }
+    }
+
+    /**
+     * BPS 查单：按抖音订单号查，reportStatus=1 视为已跟单。
+     * 上游不返回店铺名与佣金 → 按返利链接回填本地店铺配置（与 fsg 一致）。
+     */
+    private OrderRecord queryBps(String orderNo, List<String> issues) {
+        String token = bpsAuth.currentToken();
+        String userId = bpsAuth.currentUserId();
+        if (blank(token) || blank(userId)) {
+            log.warn("bps 未登录，跳过查单（结果不可信）orderNo={}", orderNo);
+            issues.add("BPS");
+            return null;
+        }
+        try {
+            JsonNode data = bpsClient.queryOrdersBySn(token, userId, List.of(orderNo));
+            JsonNode list = data == null ? null : data.path("orderList");
+            if (list == null || !list.isArray() || list.isEmpty()) {
+                return null;
+            }
+            JsonNode r = list.get(0);
+            Integer reportStatus = asInt(r, "reportStatus");
+            if (reportStatus == null || reportStatus != 1) {   // 1 = 已跟单
+                return null;
+            }
+            String link = r.path("wechatMiniAppLink").asText("");
+            OrderRecord o = new OrderRecord();
+            o.setMarket("bps");
+            o.setOrderId(r.path("thirdOrderSn").asText(orderNo));
+            o.setProductName(r.path("goodsName").asText(""));
+            o.setProductImg(r.path("goodsThumbnailUrl").asText(""));
+            o.setShareLink(link);
+            o.setPayAmount(asDouble(r, "orderAmount"));        // 单位：元
+            o.setStatusCode(reportStatus);
+            o.setStatusText("已跟单");
+            o.setOrderCreateTime(msToTime(r.path("payTime").asLong(0)));
+            o.setReportTime(msToTime(r.path("reportTime").asLong(0)));
+            Shop shop = findShopByLink("bps", link);
+            if (shop != null) {
+                o.setShopName(shop.getShopName());
+                if (shop.getCommissionRate() != null) {
+                    o.setCommissionRate(shop.getCommissionRate());
+                }
+            }
+            return o;
+        } catch (Exception e) {
+            if (isOrderFormatIssue(e.getMessage())) {
+                log.info("bps 查单：订单号不被接受（视为该平台无此单）orderNo={}: {}", orderNo, e.getMessage());
+                return null;
+            }
+            log.warn("bps 查单失败 orderNo={}: {}", orderNo, e.getMessage());
+            issues.add("BPS");
+            return null;
+        }
+    }
+
+    /** 毫秒时间戳 → yyyy-MM-dd HH:mm:ss（bps 的时间是毫秒数字，其他平台是字符串） */
+    private static String msToTime(long ms) {
+        if (ms <= 0) {
+            return "";
+        }
+        return java.time.Instant.ofEpochMilli(ms)
+                .atZone(java.time.ZoneId.of("Asia/Shanghai"))
+                .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
     }
 
     /**

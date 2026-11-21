@@ -23,7 +23,7 @@ import java.util.Map;
 
 /**
  * BPS 商城接口，统一挂在 /api/bps 下。
- * 只做选品接入（落 shop 表 market='bps'），不参与报单 / 跟单 / 退款反查。
+ * 只做选品接入（落 shop 表 market='bps'）；报单在提交订单时由 {@code ReportService} 统一处理。
  */
 @RestController
 @RequestMapping("/api/bps")

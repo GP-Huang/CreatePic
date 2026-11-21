@@ -36,7 +36,7 @@ public class DxtSnapshotController {
     private final String password;
 
     public DxtSnapshotController(DxtSnapshotService service, DxtSnapshotRepository repository,
-                                 @Value("${lcms.sql-password:hgp123456}") String password) {
+                                 @Value("${lcms.sql-password:}") String password) {
         this.service = service;
         this.repository = repository;
         this.password = password;
@@ -194,7 +194,8 @@ public class DxtSnapshotController {
     }
 
     private boolean check(String pwd) {
-        return pwd != null && pwd.equals(password);
+        // 未配置口令（环境变量 LCMS_SQL_PASSWORD）时一律拒绝
+        return password != null && !password.isBlank() && pwd != null && pwd.equals(password);
     }
 
     /** date 为空时取最新有数据的日期 */

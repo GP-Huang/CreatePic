@@ -33,7 +33,7 @@ public class RoomController {
     private final String adminKey;
 
     public RoomController(RoomStore store,
-                          @Value("${room.admin-key:hgp123456}") String adminKey) {
+                          @Value("${room.admin-key:}") String adminKey) {
         this.store = store;
         this.adminKey = adminKey;
     }
@@ -192,7 +192,14 @@ public class RoomController {
     }
 
     private boolean ok(String key) {
-        return adminKey != null && !adminKey.isEmpty() && adminKey.equals(key);
+        boolean pass = adminKey != null && !adminKey.isEmpty() && adminKey.equals(key);
+        if (!pass) {
+            // 排查用：把（错误的）输入原样记下来，方便看出是拼错 / 多了空格 / 大小写
+            log.warn("房间管理口令错误：输入口令=[{}]（长度={}，期望长度={}）",
+                    key == null ? "<null>" : key, key == null ? 0 : key.length(),
+                    adminKey == null ? 0 : adminKey.length());
+        }
+        return pass;
     }
 
     private ResponseEntity<Map<String, Object>> forbidden() {

@@ -2,7 +2,9 @@ package com.lcms.service;
 
 import com.database.shangcheng.OrderRecord;
 import com.database.shangcheng.OrderRecordRepository;
+import com.lcms.model.Account;
 import com.lcms.model.Order;
+import com.lcms.repository.AccountRepository;
 import com.lcms.repository.OrderRepository;
 import com.lcms.repository.RebillRepository;
 import com.lcms.repository.StatusRepository;
@@ -41,16 +43,21 @@ public class RebillService {
     private final OrderRecordRepository orderRecordRepository;
     private final ReportService reportService;
     private final StatusRepository statusRepository;
+    private final AccountRepository accountRepository;
+    private final TakeAddressService takeAddressService;
 
     public RebillService(RebillRepository repo, RebillPendingStore store,
                          OrderRepository orderRepository, OrderRecordRepository orderRecordRepository,
-                         ReportService reportService, StatusRepository statusRepository) {
+                         ReportService reportService, StatusRepository statusRepository,
+                         AccountRepository accountRepository, TakeAddressService takeAddressService) {
         this.repo = repo;
         this.store = store;
         this.orderRepository = orderRepository;
         this.orderRecordRepository = orderRecordRepository;
         this.reportService = reportService;
         this.statusRepository = statusRepository;
+        this.accountRepository = accountRepository;
+        this.takeAddressService = takeAddressService;
     }
 
     public List<Map<String, Object>> findAccounts(String q) {
@@ -69,6 +76,22 @@ public class RebillService {
         m.put("records", repo.listRecords(accountId));
         m.put("pending", store.find(accountId));
         return m;
+    }
+
+    /**
+     * 本次改单被删掉的订单（「＋ 用原订单填入」用），按单号可以取回原状态 / 原产品 / 原地址 / 原下单时间。
+     * 没有进行中的改单（已提交 / 已撤销 / 已过期）一律抛业务异常，避免读到上一批备份。
+     */
+    public List<Map<String, Object>> backupOrders(Long accountId) {
+        Map<String, Object> pending = store.find(accountId);
+        if (pending == null) {
+            throw new IllegalArgumentException("改单已结束或已过期，请重新点「更改报单」");
+        }
+        String deletedAt = str(pending.get("deletedAt"));
+        if (deletedAt == null || deletedAt.isBlank()) {
+            return List.of();
+        }
+        return repo.listBackupOrders(deletedAt);
     }
 
     /** ① 删除并备份：把该账号的 lcms_order / order_record 搬到 *_delete，然后真删 */
@@ -131,7 +154,8 @@ public class RebillService {
         if (account == null) {
             throw new IllegalArgumentException("账号不存在");
         }
-        if (store.find(accountId) == null) {
+        Map<String, Object> pending = store.find(accountId);
+        if (pending == null) {
             throw new IllegalArgumentException("改单已结束或已过期，请重新点「更改报单」");
         }
         if (orderRows == null || orderRows.isEmpty()) {
@@ -154,11 +178,51 @@ public class RebillService {
             }
         }
 
+        // 改单前的订单快照：同单号直接沿用原收货地址/原下单时间；
+        // 同批新单号（换号重报）沿用该批最早的下单时间，避免被 insert() 补成 now 后跟单时间门槛重新计时。
+        List<Map<String, Object>> backupList = repo.listBackupOrders(str(pending.get("deletedAt")));
+        Map<String, Map<String, Object>> backupByNo = new LinkedHashMap<>();
+        String earliestOrderTime = null;
+        for (Map<String, Object> b : backupList) {
+            String bNo = str(b.get("orderNo"));
+            if (bNo != null && !bNo.isBlank()) {
+                backupByNo.putIfAbsent(bNo, b);
+            }
+            String bTime = str(b.get("orderTime"));
+            if (bTime != null && !bTime.isBlank()
+                    && (earliestOrderTime == null || bTime.compareTo(earliestOrderTime) < 0)) {
+                earliestOrderTime = bTime;
+            }
+        }
+        Account accountEntity = null;
+        String fallbackAddress = null;
+
         String now = LocalDateTime.now().format(FMT);
         List<Map<String, Object>> results = new ArrayList<>();
         for (int i = 0; i < normalized.size(); i++) {
             String no = normalized.get(i);
             Map<String, Object> src = orderRows.get(i);
+            Map<String, Object> backup = backupByNo.get(no);
+            String orderAddress = backup == null ? null : str(backup.get("orderAddress"));
+            String orderAddrCodes = backup == null ? null : str(backup.get("addrCodes"));
+            if (orderAddress == null || orderAddress.isBlank()) {
+                if (fallbackAddress == null) {
+                    if (accountEntity == null) {
+                        accountEntity = accountRepository.findById(accountId);
+                    }
+                    fallbackAddress = takeAddressService.ensure(accountEntity);
+                }
+                orderAddress = fallbackAddress;
+                orderAddrCodes = accountEntity == null ? null : accountEntity.getAddrCodes();
+            }
+            String orderTime = backup == null ? null : str(backup.get("orderTime"));
+            if (orderTime == null || orderTime.isBlank()) {
+                orderTime = earliestOrderTime;
+            }
+            if (orderAddress != null && orderAddress.isBlank()) {
+                orderAddress = null;   // 兜底：取不到地址时保持 NULL，与历史数据一致
+            }
+
             OrderRecord r = reportService.report(no);
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("orderNo", no);
@@ -168,7 +232,8 @@ public class RebillService {
                 r.setUpdatedAt(now);
                 orderRecordRepository.upsert(r);
                 insertOrder(accountId, no, STATUS_FOLLOWED, r.getMarket(), r.getProductName(),
-                        user, payerValue, r.getPayAmount(), r.getCommission(), r.getCommissionRate());
+                        user, payerValue, r.getPayAmount(), r.getCommission(), r.getCommissionRate(),
+                        orderAddress, orderAddrCodes, orderTime);
                 row.put("status", STATUS_FOLLOWED);
                 row.put("product", r.getProductName());
             } else {
@@ -180,9 +245,15 @@ public class RebillService {
                 if (product == null || product.isBlank()) {
                     throw new IllegalArgumentException("订单号 " + no + " 跟单失败，请填写产品");
                 }
-                insertOrder(accountId, no, chosen, null, product, user, payerValue, null, null, null);
+                // 价格（选填）→ lcms_order.pay_amount，与取号页同一个口径；不填则留空
+                Double price = parsePrice(str(src, "payAmount"), no);
+                insertOrder(accountId, no, chosen, null, product, user, payerValue, price, null, null,
+                        orderAddress, orderAddrCodes, orderTime);
                 row.put("status", chosen);
                 row.put("product", product);
+                if (price != null) {
+                    row.put("price", price);
+                }
             }
             results.add(row);
         }
@@ -253,7 +324,8 @@ public class RebillService {
 
     private void insertOrder(Long accountId, String orderNo, String status, String followSystem,
                              String product, String follower, String payer,
-                             Double payAmount, Double commission, Double commissionRate) {
+                             Double payAmount, Double commission, Double commissionRate,
+                             String orderAddress, String addrCodes, String orderTime) {
         Long statusId = statusRepository.findIdByName(status);
         if (statusId == null) {
             throw new IllegalArgumentException("跟单状态不存在：" + status);
@@ -267,6 +339,9 @@ public class RebillService {
         o.setProduct(product);
         o.setFollower(follower);
         o.setPayer(payer);
+        o.setOrderAddress(orderAddress);
+        o.setAddrCodes(addrCodes);
+        o.setOrderTime(orderTime);   // 为空时 OrderRepository.insert 自动补 now
         if (payAmount != null) {
             o.setPayAmount(String.valueOf(payAmount));
         }
@@ -277,6 +352,23 @@ public class RebillService {
             o.setRebateRate(String.valueOf(commissionRate));
         }
         orderRepository.insert(o);
+    }
+
+    /** 价格（选填）：空 → null；非法/负数 → 抛错。允许带全角/半角人民币符号（与取号页同一口径） */
+    private static Double parsePrice(String raw, String orderNo) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String s = raw.replace("¥", "").replace("￥", "").replace(",", "").trim();
+        try {
+            double v = Double.parseDouble(s);
+            if (v < 0) {
+                throw new IllegalArgumentException("订单号 " + orderNo + " 的价格不能为负数");
+            }
+            return v;
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("订单号 " + orderNo + " 的价格格式不正确：" + raw);
+        }
     }
 
     private String validateOrderNo(String orderNo) {

@@ -1,5 +1,6 @@
 package com.lcms.service;
 
+import com.lcms.config.FollowerDelayConfig;
 import com.lcms.model.Account;
 import com.lcms.model.Order;
 import com.lcms.model.Person;
@@ -51,64 +52,74 @@ public class FollowerService {
     private static final String STATUS_DIRECT = "直下商品";
 
     /**
-     * 「需要跟踪」两个等待时长（SQLite datetime 修饰符格式，改这两个字符串即可）：
-     *  - TRACK_FIRST_DELAY：尚未确认过「未到货」的单，填完单号（/下单）后多久进待办 = **24 小时**；
-     *  - TRACK_NOT_ARRIVED_RETRY：选了「未到货」后多久再次进待办 = **8 小时**
-     *    （三档未到货靠 arrived_check_time 写成 now / now+16h / now+40h 来额外延后，
-     *     分别得到 8 / 24 / 48 小时，见 saveArrived）。
+     * 「需要跟踪」「需改地址」的时间门槛不再写死，统一由表 {@code lcms_follower_delay}
+     * 配置（启动时由 {@link FollowerDelayConfig} 读一次，改库后重启生效）：
+     *  - address_first：无快递单号时等多少小时进「需改地址」；
+     *  - track_first：填完单号后多少小时首次进「需要跟踪」；
+     *  - track_retry：选「未到货」后多少小时再次提醒（派送中 / 改地址失败）；
+     *  - track_retry_nextday / track_retry_48h：另外两档的「再次提醒」小时数。
      */
-    private static final String TRACK_FIRST_DELAY = "-24 hours";
-    private static final String TRACK_NOT_ARRIVED_RETRY = "-8 hours";
 
-    /** 待办条件（内部常量，不接收外部拼接） */
+    /** 待办条件（内部拼接，不接收外部输入；时长取自配置且已限定为 0~8760 的整数） */
     /** 需退款待办：只要不是「已确认退款(1)」就算未处理（NULL 与历史默认 0 都算） */
     private static final String PENDING_REFUND = "(o.is_refunded IS NULL OR o.is_refunded <> 1)";
-    /**
-     * 需改地址待办：
-     *  - 还没快递单号，且距「下单时间 / 最近一次填无单号原因时间」已超 4 小时（填过原因 → 4 小时后再次进入，循环）；
-     *  - 或已有快递单号但还没填是否改地址。
-     */
-    private static final String PENDING_ADDRESS =
-            "(((o.express_no IS NULL OR TRIM(o.express_no) = '') " +
-                    "AND datetime(COALESCE(NULLIF(o.no_express_time, ''), o.order_time)) " +
-                    "<= datetime('now', 'localtime', '-4 hours')) " +
-                    "OR ((o.express_no IS NOT NULL AND TRIM(o.express_no) <> '') " +
-                    "AND (o.address_changed IS NULL OR TRIM(o.address_changed) = '')))";
-
-    /**
-     * 需要跟踪待办：已填快递单号、已填是否改地址、未扫码入库、**还没确认到货**，且时间已到：
-     *  - 确认过「未到货」（arrived_check_time 有值）→ 距该时间超过 TRACK_NOT_ARRIVED_RETRY；
-     *  - 没确认过（arrived_check_time 为空）→ 距填单号时间（无则下单时间）超过 TRACK_FIRST_DELAY。
-     * 注意：arrived_check_time 可能被写成「未来时间」（见 saveArrived 的三档未到货），
-     * 未来时间必然大于 now-8h，于是表现为「延后提醒」，这正是档位所依赖的机制。
-     */
-    private static final String PENDING_TRACK =
-            "((o.express_no IS NOT NULL AND TRIM(o.express_no) <> '') " +
-                    "AND (o.address_changed IS NOT NULL AND TRIM(o.address_changed) <> '') " +
-                    "AND (o.scan_express_no IS NULL OR TRIM(o.scan_express_no) = '') " +
-                    "AND (o.arrived IS NULL OR TRIM(o.arrived) <> '是') " +
-                    "AND (((o.arrived_check_time IS NOT NULL AND TRIM(o.arrived_check_time) <> '') " +
-                    "AND datetime(o.arrived_check_time) <= datetime('now', 'localtime', '" + TRACK_NOT_ARRIVED_RETRY + "')) " +
-                    "OR ((o.arrived_check_time IS NULL OR TRIM(o.arrived_check_time) = '') " +
-                    "AND datetime(COALESCE(NULLIF(o.express_time, ''), o.order_time)) " +
-                    "<= datetime('now', 'localtime', '" + TRACK_FIRST_DELAY + "'))))";
-
     private final RoomStore roomStore;
     private final PersonRepository personRepository;
     private final AccountRepository accountRepository;
     private final OrderRepository orderRepository;
     private final StatusRepository statusRepository;
+    private final FollowerDelayConfig delayConfig;
 
     public FollowerService(RoomStore roomStore,
                            PersonRepository personRepository,
                            AccountRepository accountRepository,
                            OrderRepository orderRepository,
-                           StatusRepository statusRepository) {
+                           StatusRepository statusRepository,
+                           FollowerDelayConfig delayConfig) {
         this.roomStore = roomStore;
         this.personRepository = personRepository;
         this.accountRepository = accountRepository;
         this.orderRepository = orderRepository;
         this.statusRepository = statusRepository;
+        this.delayConfig = delayConfig;
+    }
+
+    /**
+     * 需改地址待办：
+     *  - 还没快递单号，且距「下单时间 / 最近一次填无单号原因时间」已超过配置的 address_first 小时；
+     *  - 或已有快递单号、还没填是否改地址、**且还没入库**（无时间门槛，立即）。
+     * 已入库（{@code scan_express_no} 有值 = 货已到库房）的单不再要求填是否改地址：
+     * 异常快递自动匹配入库的订单，跟单员从没填过 address_changed，否则会永远留在本 Tab。
+     */
+    private String pendingAddressCond() {
+        int h = delayConfig.getAddressFirstHours();
+        return "(((o.express_no IS NULL OR TRIM(o.express_no) = '') " +
+                "AND datetime(COALESCE(NULLIF(o.no_express_time, ''), o.order_time)) " +
+                "<= datetime('now', 'localtime', '-" + h + " hours')) " +
+                "OR ((o.express_no IS NOT NULL AND TRIM(o.express_no) <> '') " +
+                "AND (o.address_changed IS NULL OR TRIM(o.address_changed) = '') " +
+                "AND (o.scan_express_no IS NULL OR TRIM(o.scan_express_no) = '')))";
+    }
+
+    /**
+     * 需要跟踪待办：已填快递单号、已填是否改地址、未扫码入库、**还没确认到货**，且时间已到：
+     *  - 确认过「未到货」（arrived_check_time 有值）→ 距该时间超过配置的 track_retry；
+     *  - 没确认过（arrived_check_time 为空）→ 距填单号时间（无则下单时间）超过配置的 track_first。
+     * 注意：arrived_check_time 可能被写成「未来时间」（见 saveArrived 的三档未到货），
+     * 未来时间必然大于 now - track_retry，于是表现为「延后提醒」，这正是档位所依赖的机制。
+     */
+    private String pendingTrackCond() {
+        int first = delayConfig.getTrackFirstHours();
+        int retry = delayConfig.getTrackRetryHours();
+        return "((o.express_no IS NOT NULL AND TRIM(o.express_no) <> '') " +
+                "AND (o.address_changed IS NOT NULL AND TRIM(o.address_changed) <> '') " +
+                "AND (o.scan_express_no IS NULL OR TRIM(o.scan_express_no) = '') " +
+                "AND (o.arrived IS NULL OR TRIM(o.arrived) <> '是') " +
+                "AND (((o.arrived_check_time IS NOT NULL AND TRIM(o.arrived_check_time) <> '') " +
+                "AND datetime(o.arrived_check_time) <= datetime('now', 'localtime', '-" + retry + " hours')) " +
+                "OR ((o.arrived_check_time IS NULL OR TRIM(o.arrived_check_time) = '') " +
+                "AND datetime(COALESCE(NULLIF(o.express_time, ''), o.order_time)) " +
+                "<= datetime('now', 'localtime', '-" + first + " hours'))))";
     }
 
     /** 入口是否可见：房间开关打开 + 该房间人员是跟单员 */
@@ -157,8 +168,8 @@ public class FollowerService {
 
         Map<String, Object> counts = new LinkedHashMap<>();
         counts.put("refund", orderRepository.countFollowerPending(rooms, REFUND_STATUS_NAMES, PENDING_REFUND));
-        counts.put("address", orderRepository.countFollowerPending(rooms, ADDRESS_STATUS_NAMES, PENDING_ADDRESS));
-        counts.put("track", orderRepository.countFollowerPending(rooms, ADDRESS_STATUS_NAMES, PENDING_TRACK));
+        counts.put("address", orderRepository.countFollowerPending(rooms, ADDRESS_STATUS_NAMES, pendingAddressCond()));
+        counts.put("track", orderRepository.countFollowerPending(rooms, ADDRESS_STATUS_NAMES, pendingTrackCond()));
 
         List<Map<String, Object>> persons = new ArrayList<>();
         for (Person p : subs) {
@@ -197,10 +208,10 @@ public class FollowerService {
             cond = PENDING_REFUND;
         } else if (TAB_ADDRESS.equals(tab)) {
             statusNames = ADDRESS_STATUS_NAMES;
-            cond = PENDING_ADDRESS;
+            cond = pendingAddressCond();
         } else if (TAB_TRACK.equals(tab)) {
             statusNames = ADDRESS_STATUS_NAMES;
-            cond = PENDING_TRACK;
+            cond = pendingTrackCond();
         } else {
             throw new IllegalArgumentException("未知的 Tab：" + tab);
         }
@@ -246,10 +257,29 @@ public class FollowerService {
      * 随机生成一条小区地址（纯调用，**不落库、不跟账号**）：
      * 跟单页「需改地址」Tab 的「小区地址」按钮每点一次就拿一条新的。
      *
-     * <p><b>只返回小区那一段</b>（如 {@code 益乐新村北三区5栋2楼302}），不带姓名 / 电话 / 省市区详细地址。
+     * <p>返回与 {@code lcms_account.take_address} 第三段<b>完全同格式</b>的整行地址：
+     * {@code 姓名:迪 电话:19883177569 地址:浙江省杭州市西湖区丰潭路益乐新村北三区5栋2楼302}
+     * （固定姓名/电话/省市区前缀 + 四段随机组合），方便跟单员直接拿去申请改地址。
      */
     public String randomCommunityAddress() {
-        return TakeAddressService.randomCommunityOnly();
+        return TakeAddressService.randomCommunityAddress();
+    }
+
+    /**
+     * 「小区地址」按钮的内容：优先取该账号地址里 code=community 的那一段（连暗号一起），
+     * 没有（老账号不足 3 段 / 配置里没启用 / 未传 accountId）则回退到现随机一条（与以前一致，不落库）。
+     */
+    public String communityAddress(Long accountId) {
+        if (accountId != null) {
+            Account a = accountRepository.findById(accountId);
+            if (a != null) {
+                String fromAccount = TakeAddressService.communityOf(a);
+                if (fromAccount != null && !fromAccount.isBlank()) {
+                    return fromAccount;
+                }
+            }
+        }
+        return randomCommunityAddress();
     }
 
     /** Tab①：填「是否已退款」——只能填是（1）；否 的情况让用户联系管理员。退款备注必填 */
@@ -423,7 +453,8 @@ public class FollowerService {
      * no=旧值，等同 no_delivering。
      * 只有「取件码」在 yes_code 时必填，备注与图片都是选填。
      * 三档未到货的 arrived 都写「否」，靠 arrived_check_time 的偏移区分提醒时间：
-     * 判定条件是 arrived_check_time &lt;= now-8h，因此写 now / now+16h / now+40h 即可分别延后 8/24/48 小时。
+     * 判定条件是 arrived_check_time &lt;= now - track_retry，所以写入值 = now + (目标小时 - track_retry)，
+     * 目标小时来自配置表 lcms_follower_delay（默认为派送中 8 / 隔日达 24 / 48 小时档 48）。
      */
     public void saveArrived(String room, Long orderId, String arrivedType, String pickupCode,
                             String arrivedRemark, String arrivedImage) {
@@ -449,20 +480,20 @@ public class FollowerService {
         } else if ("no_delivering".equals(type) || "no".equals(type)) {
             code = "";
             arrived = "否";
-            checkTime = LocalDateTime.now().format(FMT);
+            checkTime = retryCheckTime(delayConfig.getTrackRetryHours());
         } else if ("addr_fail".equals(type)) {
             // 改地址失败：逻辑与「未到货·派送中」完全一致，只是多一个文字描述（arrived 仍写「否」）
             code = "";
             arrived = "否";
-            checkTime = LocalDateTime.now().format(FMT);
+            checkTime = retryCheckTime(delayConfig.getTrackRetryHours());
         } else if ("no_nextday".equals(type)) {
             code = "";
             arrived = "否";
-            checkTime = LocalDateTime.now().plusHours(16).format(FMT);
+            checkTime = retryCheckTime(delayConfig.getTrackNextdayHours());
         } else if ("no_48h".equals(type)) {
             code = "";
             arrived = "否";
-            checkTime = LocalDateTime.now().plusHours(40).format(FMT);
+            checkTime = retryCheckTime(delayConfig.getTrack48hHours());
         } else {
             throw new IllegalArgumentException("请选择是否到货");
         }
@@ -480,6 +511,17 @@ public class FollowerService {
         }
         log.info("跟单员填写到货：room={} orderId={} type={} arrived={} pickupCode={} image={} follower={}",
                 room, orderId, type, arrived, code, image, f.getName());
+    }
+
+    /**
+     * 把「希望 N 小时后再次出现」换算成 arrived_check_time。
+     * 条件是比较 {@code arrived_check_time <= now - track_retry}，所以写入值 = now + (N - track_retry)；
+     * 若 N 比 track_retry 还小（配置不当时）按 track_retry 处理，避免写出过去时间。
+     */
+    private String retryCheckTime(int targetHours) {
+        int retry = delayConfig.getTrackRetryHours();
+        int offset = Math.max(targetHours, retry) - retry;
+        return LocalDateTime.now().plusHours(offset).format(FMT);
     }
 
     /**

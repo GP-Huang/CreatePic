@@ -5,6 +5,8 @@ import com.database.address.AddressRepository;
 import com.database.address.AddressText;
 import com.xgcp.XgcpAuthController;
 import jakarta.servlet.http.HttpSession;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -24,10 +26,12 @@ import java.util.Map;
 /**
  * 地址库：
  * 客户侧 —— 房间开启 showAddress 后，/{room}/api/zzz/address 随机返回一条地址；
- * 管理侧 —— hgpadmin 用口令维护地址（增/删/查）。
+ * 管理侧 —— 房间管理页（lcms/roomctrl.html）用口令维护地址（增/删/查）。
  */
 @RestController
 public class AddressController {
+
+    private static final Logger log = LogManager.getLogger(AddressController.class);
 
     private final RoomStore roomStore;
     private final AddressRepository addressRepository;
@@ -35,7 +39,7 @@ public class AddressController {
 
     public AddressController(RoomStore roomStore,
                              AddressRepository addressRepository,
-                             @Value("${room.admin-key:hgp123456}") String adminKey) {
+                             @Value("${room.admin-key:}") String adminKey) {
         this.roomStore = roomStore;
         this.addressRepository = addressRepository;
         this.adminKey = adminKey;
@@ -158,7 +162,14 @@ public class AddressController {
         if (adminKey != null && !adminKey.isEmpty() && adminKey.equals(key)) {
             return true;
         }
-        return XgcpAuthController.allowed(session);
+        if (XgcpAuthController.allowed(session)) {
+            return true;
+        }
+        // 排查用：把（错误的）输入原样记下来，方便看出是拼错 / 多了空格 / 大小写
+        log.warn("地址库口令错误：输入口令=[{}]（长度={}，期望长度={}）",
+                key == null ? "<null>" : key, key == null ? 0 : key.length(),
+                adminKey == null ? 0 : adminKey.length());
+        return false;
     }
 
     private ResponseEntity<Map<String, Object>> forbidden() {

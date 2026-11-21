@@ -53,8 +53,8 @@
   .kv .copy { color: var(--accent); font-size: 12px; cursor: pointer; flex-shrink: 0; }
 
   /* 下单地址：一行三格均分，只显示标签，点一下复制（内容不展示） */
-  .addr-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0 2px; }
-  .addr-btn { padding: 11px 4px; border: 1px solid var(--line); border-radius: 10px; background: #fbfbfe; color: var(--accent); font-size: 14px; font-weight: 800; text-align: center; white-space: nowrap; cursor: pointer; transition: background .12s; }
+  .addr-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 6px; margin: 10px 0 2px; }
+  .addr-btn { padding: 11px 2px; border: 1px solid var(--line); border-radius: 10px; background: #fbfbfe; color: var(--accent); font-size: 13.5px; font-weight: 800; text-align: center; white-space: nowrap; cursor: pointer; transition: background .12s; }
   .addr-btn:active { background: #eef0fe; }
   .addr-btn.empty { color: #c9ccdd; border-color: #eef0f6; cursor: default; }
 
@@ -337,14 +337,44 @@ function accountCard(a) {
   return html;
 }
 
-// 下单地址的三个标签（顺序：随机 / 附近 / 小区，与 addrList 一致）
-const ADDR_LABELS = ['随机地址', '附近地址', '小区地址'];
+// 下单地址按钮：优先用后端按配置返回的 addrSlots（code/label/text 一一对应，数量=配置的按钮数）；
+// 老数据/缓存里没有 addrSlots 时，按老格式出 4 格作兑底。
+function addrSlots(a) {
+  const o = a || {};
+  if (Array.isArray(o.addrSlots) && o.addrSlots.length) {
+    return o.addrSlots.map(s => ({
+      code: s && s.code ? String(s.code) : '',
+      label: s && s.label ? String(s.label) : '',
+      text: s && s.text != null ? String(s.text) : ''
+    }));
+  }
+  return addrLegacySlots(o);
+}
 
-// 下单地址：一行三格均分，只显示标签，点一下复制该格完整地址（内容不展示）
+// 老格式（三段）拆成 4 格：第 1 段按「详细地址:」切成 随机区 / 详细地址，再是附近、小区
+function addrLegacySlots(o) {
+  const list = addrList(o);
+  const p = splitFirstSeg(list[0]);
+  return [
+    { code: 'random', label: '随机区', text: p.random || '' },
+    { code: 'detail', label: '详细地址', text: p.detail || '' },
+    { code: 'nearby', label: '附近地址', text: list[1] || '' },
+    { code: 'community', label: '小区地址', text: list[2] || '' }
+  ];
+}
+
+// 第 1 段拆成「随机区部分 / 详细地址部分」（老数据没有「详细地址:」→ 整段算随机区部分）
+function splitFirstSeg(text) {
+  const s = String(text == null ? '' : text);
+  const i = s.indexOf('详细地址:');
+  if (i < 0) return { random: s.trim(), detail: '' };
+  return { random: s.slice(0, i).trim(), detail: s.slice(i + 5).trim() };
+}
+
+// 下单地址：一行多格（自动换行），只显示标签，点一下复制该格内容（内容不展示）
 function addrRowHtml(a) {
-  const list = addrList(a);
-  return '<div class="addr-row">' + ADDR_LABELS.map((t, i) =>
-    '<div class="addr-btn' + (list[i] ? '' : ' empty') + '" onclick="copyAddr(' + i + ')">' + t + '</div>'
+  return '<div class="addr-row">' + addrSlots(a).map((s, i) =>
+    '<div class="addr-btn' + (s.text ? '' : ' empty') + '" onclick="copyAddr(' + i + ')">' + esc(s.label) + '</div>'
   ).join('') + '</div>';
 }
 
@@ -361,9 +391,9 @@ function addrList(a) {
 
 // 点地址格 → 复制到剪贴板（与「复制链接」同一套 copyText；内容不展示，只提示复制了哪个）
 function copyAddr(i) {
-  const text = addrList(state && state.account)[i] || '';
-  if (!text) return;
-  if (copyText(text)) toast('已复制' + ADDR_LABELS[i], 'ok');
+  const s = addrSlots(state && state.account)[i];
+  if (!s || !s.text) return;
+  if (copyText(s.text)) toast('已复制' + (s.label || '地址'), 'ok');
   else toast('复制失败，请长按手动复制', 'err');
 }
 

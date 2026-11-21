@@ -205,6 +205,7 @@ public class OrderAppendService {
         String payerValue = "self".equals(trim(payer)) ? followerName : DEFAULT_PAYER;
         // 下单地址：取该账号已固定的地址（无则生成），与取号页口径一致
         final String orderAddress = takeAddressService.ensure(a);
+        final String orderAddrCodes = a.getAddrCodes();   // 与地址同序的段编号（快照到订单）
 
         // 1) 格式校验 + 本批去重
         List<String> normalized = new ArrayList<>();
@@ -266,7 +267,7 @@ public class OrderAppendService {
                         p.record() == null ? null : p.record().getPayAmount(),
                         p.record() == null ? null : p.record().getCommission(),
                         p.record() == null ? null : p.record().getCommissionRate(),
-                        orderAddress);
+                        orderAddress, orderAddrCodes);
             }
         });
 
@@ -312,7 +313,8 @@ public class OrderAppendService {
     /** 只插 lcms_order，字段口径与取号页/改单页完全一致；is_refunded 一律不写（NULL=未填，留给跟单员待办） */
     private void insertOrder(Long accountId, String orderNo, String status, String followSystem,
                              String product, String follower, String payer,
-                             Double payAmount, Double commission, Double commissionRate, String orderAddress) {
+                             Double payAmount, Double commission, Double commissionRate,
+                             String orderAddress, String addrCodes) {
         Long statusId = statusRepository.findIdByName(status);
         if (statusId == null) {
             throw new IllegalArgumentException("跟单状态不存在：" + status);
@@ -327,6 +329,7 @@ public class OrderAppendService {
         o.setFollower(follower);
         o.setPayer(payer);
         o.setOrderAddress(orderAddress);
+        o.setAddrCodes(addrCodes);
         if (payAmount != null) {
             o.setPayAmount(String.valueOf(payAmount));
         }

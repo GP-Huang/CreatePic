@@ -34,7 +34,7 @@ public class AdminAuthFilter extends OncePerRequestFilter {
             filterChain.doFilter(request, response);
             return;
         }
-        // 选品后台（/xgcp.html，口令 654321）：只放行 BPS 商城页面与接口
+        // 选品后台（/xgcp.html，口令 XGCP_PASSWORD）：只放行 BPS 商城页面与接口
         if (XgcpAuthController.allowed(session)
                 && (uri.startsWith("/api/bps/") || uri.startsWith("/shangcheng/bps"))) {
             filterChain.doFilter(request, response);
@@ -47,7 +47,7 @@ public class AdminAuthFilter extends OncePerRequestFilter {
             response.setCharacterEncoding("UTF-8");
             response.getWriter().write("{\"error\":\"需要管理员登录\"}");
         } else {
-            response.sendRedirect("/hgpadmin.html?needAdmin=1");
+            response.sendRedirect("/lcms/roomctrl.html?needAdmin=1");
         }
     }
 }

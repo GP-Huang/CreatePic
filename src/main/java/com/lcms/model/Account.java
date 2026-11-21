@@ -22,7 +22,8 @@ public class Account {
     private String unavailableImage;  // 不可用截图（JSON 多张）
     private String accountSource;     // 账号来源
     private String accountNo;         // 账号编号（人员代号+序号，如 A1，可用保存成功后写入）
-    private String takeAddress;       // 取号地址（随机地址||||附近地址||||小区地址，首次生成后固定）
+    private String takeAddress;       // 取号地址（N 段，用 |||| 分隔，首次生成后固定）
+    private String addrCodes;         // 取号地址每段对应的按钮编号（与 takeAddress 同序同长度，如 rand1,rand2,fq,fd,nearby,community）
     private String insDate;           // 插入时间
     private String modDate;           // 修改时间
 }

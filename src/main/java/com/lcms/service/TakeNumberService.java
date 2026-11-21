@@ -272,6 +272,7 @@ public class TakeNumberService {
         String follower = room; // 下单员 = 房间名
         // 下单地址：取自本账号（生成后永久固定，修改重存也不会变）
         String orderAddress = takeAddressService.ensure(a);
+        String orderAddrCodes = a.getAddrCodes();   // 与地址同序的段编号（快照到订单）
 
         List<Map<String, Object>> results = new ArrayList<>();
         List<String> normalized = new ArrayList<>();
@@ -308,7 +309,8 @@ public class TakeNumberService {
                     r.setUpdatedAt(now);
                     orderRecordRepository.upsert(r);
                     insertOrder(a.getId(), no, STATUS_FOLLOWED, r.getMarket(), r.getProductName(),
-                            follower, payerValue, r.getPayAmount(), r.getCommission(), r.getCommissionRate(), orderAddress);
+                            follower, payerValue, r.getPayAmount(), r.getCommission(), r.getCommissionRate(),
+                            orderAddress, orderAddrCodes);
                     row.put("status", STATUS_FOLLOWED);
                     row.put("market", r.getMarket());
                     row.put("product", r.getProductName());
@@ -327,7 +329,7 @@ public class TakeNumberService {
                     // 价格（选填）→ lcms_order.pay_amount，用于后续算利润；不填则留空
                     Double price = parsePrice(str(src, "payAmount"), no);
                     insertOrder(a.getId(), no, chosen, null, product,
-                            follower, payerValue, price, null, null, orderAddress);
+                            follower, payerValue, price, null, null, orderAddress, orderAddrCodes);
                     row.put("status", chosen);
                     row.put("product", product);
                     if (price != null) {
@@ -424,7 +426,8 @@ public class TakeNumberService {
 
     private void insertOrder(Long accountId, String orderNo, String status, String followSystem,
                              String product, String follower, String payer,
-                             Double payAmount, Double commission, Double commissionRate, String orderAddress) {
+                             Double payAmount, Double commission, Double commissionRate,
+                             String orderAddress, String addrCodes) {
         Long statusId = statusRepository.findIdByName(status);
         if (statusId == null) {
             throw new IllegalArgumentException("跟单状态不存在：" + status);
@@ -439,6 +442,7 @@ public class TakeNumberService {
         o.setFollower(follower);
         o.setPayer(payer);
         o.setOrderAddress(orderAddress);
+        o.setAddrCodes(addrCodes);
         // 不写默认 is_refunded：NULL = 未填（跟单员「需退款」Tab 的待办），0 = 不退款，1 = 已退款
         if (payAmount != null) {
             o.setPayAmount(String.valueOf(payAmount));
@@ -487,6 +491,8 @@ public class TakeNumberService {
         String orderAddress = takeAddressService.ensure(a);
         Map<String, String> addr = TakeAddressService.describe(orderAddress);
         m.put("orderAddress", orderAddress);
+        m.put("addrCodes", a.getAddrCodes());
+        m.put("addrSlots", TakeAddressService.slotsOf(a));
         m.put("addrRandom", addr.get("random"));
         m.put("addrNearby", addr.get("nearby"));
         m.put("addrCommunity", addr.get("community"));

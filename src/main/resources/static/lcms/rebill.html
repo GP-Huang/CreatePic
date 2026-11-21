@@ -55,7 +55,10 @@
   .toast.err { background:var(--err); }
   .rowline { display:flex; gap:8px; align-items:center; margin:8px 0; }
   .rowline input.no { flex:1; }
-  .prod { width:100%; margin:-4px 0 8px; padding:8px 10px; font-size:13px; border-radius:9px; border:1px solid var(--line); }
+  .prod-line { display:flex; gap:8px; margin:-4px 0 8px; }
+  .prod { flex:1; padding:8px 10px; font-size:13px; border-radius:9px; border:1px solid var(--line); }
+  .price { width:118px; flex-shrink:0; padding:8px 10px; font-size:13px; border-radius:9px; border:1px solid var(--line); }
+  .progress { font-size:12.5px; color:var(--accent); font-weight:700; }
 </style>
 </head>
 <body>
@@ -286,7 +289,9 @@ function renderEdit() {
   if (!pendingInfo) { document.getElementById('editBox').innerHTML = ''; return; }
   let html = '<div class="card"><h2>④ 重新报单</h2>' +
     '<div class="row" style="margin-bottom:8px"><span style="font-size:13px;color:#6b7186">付款人</span>' +
-    '<select id="payerSel"><option value="default">默认</option><option value="self">下单员</option></select></div>';
+    '<select id="payerSel"><option value="default">默认</option><option value="self">下单员</option></select>' +
+    '<button class="btn" id="fillBtn" onclick="fillFromBackup()" style="margin-left:auto">＋ 用原订单填入</button>' +
+    '<span class="hint" id="fillProgress" style="margin:0 0 0 8px"></span></div>';
   html += '<div id="rowBox"></div>';
   html += '<button class="btn" style="margin-top:8px" onclick="askSubmit()">保存报单</button>';
   html += '<div class="hint">订单号需 10~21 位纯数字；点「＋」会先向上游预查（已跟单/跟单失败）。</div></div>';
@@ -297,6 +302,7 @@ function renderEdit() {
 function renderRows() {
   const box = document.getElementById('rowBox');
   if (!box) return;
+  const keep = captureFocus(box);
   box.innerHTML = orderRows.map((r, i) => {
     const canAdd = (r.no || '').trim().length >= 10;
     let st = '<span class="tag muted">待报单</span>';
@@ -307,29 +313,68 @@ function renderRows() {
         '<option value="商城下单"' + (r.statusChoice === '商城下单' ? ' selected' : '') + '>商城下单</option>' +
         '</select>';
     }
-    let h = '<div class="rowline"><input class="no" type="text" inputmode="numeric" maxlength="21" placeholder="抖音订单号（≥10位）" value="' +
+    let h = '<div class="rowline"' + (r._busy ? ' style="opacity:.5"' : '') + '><input class="no" data-i="' + i + '" data-f="no" type="text" inputmode="numeric" maxlength="21" placeholder="抖音订单号（≥10位）" value="' +
       esc(r.no) + '" oninput="setNo(' + i + ',this.value)">' + st +
       '<button class="btn ghost sm" onclick="addRow(' + i + ')"' + (canAdd ? '' : ' disabled') + '>＋</button>' +
       '<button class="btn ghost sm" onclick="delRow(' + i + ')"' + (orderRows.length <= 1 ? ' disabled' : '') + '>－</button></div>';
     if (r.followed === false) {
-      h += '<input class="prod" type="text" placeholder="产品（必填）" value="' + esc(r.product || '') +
-        '" oninput="setProduct(' + i + ',this.value)">';
+      h += '<div class="prod-line">' +
+        '<input class="prod" data-i="' + i + '" data-f="prod" type="text" placeholder="产品（必填）" value="' + esc(r.product || '') +
+        '" oninput="setProduct(' + i + ',this.value)">' +
+        '<input class="price" data-i="' + i + '" data-f="price" type="text" inputmode="decimal" placeholder="价格（选填）" value="' + esc(r.price || '') +
+        '" oninput="setPrice(' + i + ',this.value)">' +
+        '</div>';
     } else if (r.product) {
       h += '<div class="hint" style="margin:-4px 0 6px 4px">' + esc(r.product) + '</div>';
     }
     return h;
   }).join('');
+  restoreFocus(box, keep);
+}
+
+/** 记住当前输入框（哪一行 + 哪个字段）和光标位置 */
+function captureFocus(box) {
+  const el = document.activeElement;
+  if (!el || !box.contains(el) || !el.dataset || !el.dataset.f) return null;
+  return { i: el.dataset.i, f: el.dataset.f, s: el.selectionStart, e: el.selectionEnd };
+}
+
+/** 重渲染后把焦点和光标放回原位（否则每输入一个字符就会丢焦点） */
+function restoreFocus(box, st) {
+  if (!st) return;
+  const el = box.querySelector('[data-i="' + st.i + '"][data-f="' + st.f + '"]');
+  if (!el) return;
+  el.focus({ preventScroll: true });
+  if (st.s != null) { try { el.setSelectionRange(st.s, st.e); } catch (err) { } }
+}
+
+/** 只刷新某行的标签与「＋」按钮可用状态（不重渲染，避免丢焦点） */
+function patchRow(i) {
+  const rowEl = document.querySelectorAll('#rowBox .rowline')[i];
+  if (!rowEl) return;
+  const tag = rowEl.querySelector('.tag');
+  if (tag) { tag.textContent = '待报单'; tag.className = 'tag muted'; }
+  const addBtn = rowEl.querySelector('.btn.ghost.sm');
+  if (addBtn) addBtn.disabled = (orderRows[i].no || '').trim().length < 10;
 }
 
 function setNo(i, v) {
+  const had = orderRows[i].followed !== undefined;   // 之前已经预查过（有状态框/产品行）
   orderRows[i].no = v;
   orderRows[i].followed = undefined;
   orderRows[i].statusChoice = '';
   orderRows[i].product = '';
-  renderRows();
+  orderRows[i].price = '';
+  if (had) {
+    renderRows();          // 需要把状态框/产品行收掉，靠 captureFocus 保留焦点
+  } else {
+    patchRow(i);           // 常规输入：不重渲染
+  }
 }
 function setStatus(i, v) { orderRows[i].statusChoice = v; }
 function setProduct(i, v) { orderRows[i].product = v; }
+// 价格（选填，仅直下商品/商城下单行）：写入 lcms_order.pay_amount，用于算利润
+function setPrice(i, v) { orderRows[i].price = v; }
 
 async function addRow(i) {
   const no = (orderRows[i].no || '').trim();
@@ -350,12 +395,86 @@ function delRow(i) {
   renderRows();
 }
 
+/**
+ * ＋ 用原订单填入：拉本次改单被删掉的订单（含原状态/原产品/原地址/原下单时间），
+ * 追加到报单区并按单号去重，然后逐单串行预查。只填不提交，用户确认后再点「保存报单」。
+ */
+async function fillFromBackup() {
+  if (!curAccount) return;
+  const btn = document.getElementById('fillBtn');
+  const pg = document.getElementById('fillProgress');
+  const setPg = t => { if (pg) pg.textContent = t || ''; };
+  if (btn) btn.disabled = true;
+  try {
+    setPg('正在读取原订单…');
+    const r = await apiGet(API + '/backup-orders?accountId=' + encodeURIComponent(curAccount.id));
+    if (!r.ok) { toast(r.msg || '读取原订单失败', false); return; }
+    const list = Array.isArray(r.data) ? r.data : [];
+    if (!list.length) { toast('该账号改单前没有订单', false); return; }
+
+    // 追加 + 按单号去重（清空原空行）
+    const keep = orderRows.filter(x => (x.no || '').trim());
+    const seen = new Set(keep.map(x => x.no.trim()));
+    let added = 0;
+    for (const b of list) {
+      const no = String(b.orderNo || '').trim();
+      if (!no || seen.has(no)) continue;
+      seen.add(no);
+      keep.push({
+        no,
+        followed: undefined,
+        statusChoice: (b.status === '商城下单' ? '商城下单' : '直下商品'),
+        product: b.product || '',
+        price: b.payAmount || '',
+        _fromBackup: true
+      });
+      added++;
+    }
+    orderRows = keep.length ? keep : [{ no: '' }];
+    renderRows();
+    if (!added) { toast('原订单都已在列表里', true); setPg(''); return; }
+
+    // 逐单串行预查（与「＋」一致：已跟单/跟单失败）
+    const targets = orderRows.filter(x => x._fromBackup && !x._previewed);
+    for (let n = 0; n < targets.length; n++) {
+      const row = targets[n];
+      setPg('正在预查 ' + (n + 1) + '/' + targets.length + '…');
+      row._busy = true;
+      renderRows();
+      const pr = await apiPost(API + '/preview', { orderNo: row.no });
+      row._busy = false;
+      row._previewed = true;
+      if (pr.ok) {
+        row.followed = !!pr.data.followed;
+        if (pr.data.followed) {
+          row.product = pr.data.productName || row.product || '';
+          row.statusChoice = '';
+        } else if (!(row.product || '').trim()) {
+          row.statusChoice = row.statusChoice || '直下商品';
+        }
+      } else {
+        row.followed = false;   // 预查失败也允许手填产品
+        row.statusChoice = row.statusChoice || '直下商品';
+      }
+      renderRows();
+    }
+    setPg('已填入 ' + added + ' 单，请核对后保存');
+    toast('已填入 ' + added + ' 单（未自动提交）', true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 function askSubmit() {
   const items = orderRows.filter(r => (r.no || '').trim());
   if (!items.length) { toast('请至少填写一个订单号', false); return; }
   for (const r of items) {
     if (r.followed === false && !(r.product || '').trim()) {
       toast('请填写产品：' + r.no, false); return;
+    }
+    const p = String(r.price || '').trim();
+    if (r.followed === false && p && !/^\d+(\.\d{1,2})?$/.test(p)) {
+      toast('价格填写有误（最多两位小数）：' + r.no, false); return;
     }
   }
   ask('是否提交报单？',
@@ -369,7 +488,8 @@ async function submitOrders() {
   const orders = items.map(r => ({
     orderNo: r.no.trim(),
     status: r.followed ? '' : (r.statusChoice || '直下商品'),
-    product: r.followed ? '' : (r.product || '').trim()
+    product: r.followed ? '' : (r.product || '').trim(),
+    payAmount: r.followed ? '' : (r.price || '').trim()
   }));
   const r = await apiPost(API + '/save', { accountId: curAccount.id, payer, orders });
   if (!r.ok) { toast(r.msg || '保存失败', false); return; }

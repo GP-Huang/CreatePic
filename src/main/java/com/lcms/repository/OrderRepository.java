@@ -62,6 +62,7 @@ public class OrderRepository {
         o.setRefundRequestedAt(rs.getString("refund_requested_at"));
         o.setRefundRemark(rs.getString("refund_remark"));
         o.setOrderAddress(rs.getString("order_address"));
+        o.setAddrCodes(rs.getString("addr_codes"));
         o.setNoExpressReason(rs.getString("no_express_reason"));
         o.setExpressTime(rs.getString("express_time"));
         o.setNoExpressTime(rs.getString("no_express_time"));
@@ -110,15 +111,15 @@ public class OrderRepository {
                         "express_address, address_changed, no_change_address_reason, address_change_result, picked_up, express_status, " +
                         "no_express_reason, no_express_time, " +
                         "arrived, pickup_code, arrived_remark, arrived_image, arrived_check_time, follower, order_time, payer, " +
-                        "pay_amount, rebate_amount, rebate_rate, scan_express_no, is_refunded, refund_requested_at, order_address) " +
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        "pay_amount, rebate_amount, rebate_rate, scan_express_no, is_refunded, refund_requested_at, order_address, addr_codes) " +
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 o.getAccountId(), o.getOrderNo(), o.getStatusId(), o.getFollowSystem(), o.getProduct(),
                 o.getExpressNo(), o.getExpressTime(), o.getExpressAddress(), o.getAddressChanged(),
                 o.getNoChangeAddressReason(), o.getAddressChangeResult(), o.getPickedUp(), o.getExpressStatus(),
                 o.getNoExpressReason(), o.getNoExpressTime(),
                 o.getArrived(), o.getPickupCode(), o.getArrivedRemark(), o.getArrivedImage(), o.getArrivedCheckTime(),
                 o.getFollower(), orderTime, o.getPayer(), o.getPayAmount(), o.getRebateAmount(), o.getRebateRate(),
-                o.getScanExpressNo(), o.getIsRefunded(), o.getRefundRequestedAt(), o.getOrderAddress());
+                o.getScanExpressNo(), o.getIsRefunded(), o.getRefundRequestedAt(), o.getOrderAddress(), o.getAddrCodes());
     }
 
     public int update(Order o) {
@@ -216,7 +217,10 @@ public class OrderRepository {
         return c == null ? 0 : c;
     }
 
-    /** 跟单员待办列表（带账号信息，按下单员房间 + 订单 id 排序） */
+    /**
+     * 跟单员待办列表（带账号信息）：**按下单员房间 + 下单时间升序**（时间更早的排在前面），
+     * 下单时间缺失/无法解析的排最后，再按 id 升序保证顺序稳定。
+     */
     public List<Map<String, Object>> listFollowerPending(List<String> rooms, List<String> statusNames, String pendingCond) {
         if (rooms == null || rooms.isEmpty() || statusNames == null || statusNames.isEmpty()) {
             return new ArrayList<>();
@@ -224,7 +228,9 @@ public class OrderRepository {
         String sql = FOLLOWER_SELECT +
                 "WHERE a.user IN (" + placeholders(rooms.size()) + ") " +
                 "AND TRIM(s.name) IN (" + placeholders(statusNames.size()) + ") AND (" + pendingCond + ") " +
-                "ORDER BY a.user ASC, o.id DESC";
+                "ORDER BY a.user ASC, " +
+                "(datetime(o.order_time) IS NULL) ASC, " +
+                "datetime(o.order_time) ASC, o.id ASC";
         List<Object> args = new ArrayList<>(rooms);
         args.addAll(statusNames);
         return jdbc.queryForList(sql, args.toArray());
@@ -284,19 +290,26 @@ public class OrderRepository {
      * 不看 `arrived` 到货状态；只要未入库且仍在已跟单，就参与反查。
      * 下单时间优先用平台的 orderCreateTime，其次 lcms_order.order_time，再次报单时间；
      * 三个时间都解析不出 → 不参与反查。
+     *
+     * <p><b>{@code toHours = Integer.MAX_VALUE} 表示不设上限</b>：此时**不拼**时间下限条件。
+     * 旧实现会拼出 {@code datetime('now','localtime','-2147483647 hours')}，SQLite 算出来是
+     * <b>NULL</b>，导致整个条件变成 NULL，这条分支一条都查不到（「10 天后每 4 小时查」实际从未生效）。
      */
     public List<Map<String, Object>> findForRefundCheck(String statusName, int fromHours, int toHours) {
+        boolean hasUpper = toHours > 0 && toHours < Integer.MAX_VALUE;
         StringBuilder sql = new StringBuilder(
                 "SELECT DISTINCT o.id AS orderId, o.order_no AS orderNo, o.follow_system AS market " +
                 "FROM lcms_order o " +
                 "JOIN lcms_status s ON s.id = o.status " +
                 "LEFT JOIN order_record r ON r.orderId = o.order_no " +
                 "WHERE TRIM(s.name) = ? " +
-                "AND (o.scan_express_no IS NULL OR TRIM(o.scan_express_no) = '') " +
-                "AND " + ORDER_TS_EXPR + " >= datetime('now', 'localtime', ?) ");
+                "AND (o.scan_express_no IS NULL OR TRIM(o.scan_express_no) = '') ");
         List<Object> args = new ArrayList<>();
         args.add(statusName);
-        args.add("-" + toHours + " hours");
+        if (hasUpper) {
+            sql.append("AND ").append(ORDER_TS_EXPR).append(" >= datetime('now', 'localtime', ?) ");
+            args.add("-" + toHours + " hours");
+        }
         if (fromHours > 0) {
             sql.append("AND ").append(ORDER_TS_EXPR).append(" < datetime('now', 'localtime', ?) ");
             args.add("-" + fromHours + " hours");
@@ -392,6 +405,36 @@ public class OrderRepository {
     }
 
     /**
+     * 库管修改「到货备注」——**只改 arrived_remark**，不动 arrived / pickup_code / arrived_time / follower。
+     * 操作人记在 {@code lcms_order_express_log.follower}，不覆盖跟单员姓名。
+     */
+    public int updateArrivedRemark(Long id, String remark) {
+        return jdbc.update("UPDATE lcms_order SET arrived_remark=? WHERE id=?", remark, id);
+    }
+
+    /** 到货备注历史：取 express_log 里「到货备注」流水（新的在前） */
+    public List<Map<String, Object>> listArrivedRemarkHistory(Long orderId) {
+        return jdbc.queryForList(
+                "SELECT value, follower, created_at FROM lcms_order_express_log " +
+                        "WHERE order_id = ? AND event_type = '到货备注' ORDER BY id DESC", orderId);
+    }
+
+    /**
+     * 库管修改「取件码」——**只改 pickup_code**，不动 arrived / arrived_remark / arrived_time / follower。
+     * 操作人记在 {@code lcms_order_express_log.follower}。
+     */
+    public int updatePickupCode(Long id, String code) {
+        return jdbc.update("UPDATE lcms_order SET pickup_code=? WHERE id=?", code, id);
+    }
+
+    /** 取件码历史：取 express_log 里「取件码」流水（新的在前） */
+    public List<Map<String, Object>> listPickupCodeHistory(Long orderId) {
+        return jdbc.queryForList(
+                "SELECT value, follower, created_at FROM lcms_order_express_log " +
+                        "WHERE order_id = ? AND event_type = '取件码' ORDER BY id DESC", orderId);
+    }
+
+    /**
      * 库管「需入库」列表：不按下单员过滤，按传入条件筛选。
      * 带出账号编号/使用人/抖音号，便于库管核对。
      */
@@ -402,6 +445,8 @@ public class OrderRepository {
                 "o.address_changed, o.address_change_result, o.no_change_address_reason, " +
                 "o.follower, o.order_time, o.scan_express_no, o.picked_up, " +
                 "(SELECT COUNT(*) FROM lcms_order_express_history h WHERE h.order_id = o.id) AS express_history_count, " +
+                "(SELECT COUNT(*) FROM lcms_order_express_log g WHERE g.order_id = o.id AND g.event_type = '到货备注') AS arrived_remark_count, " +
+                "(SELECT COUNT(*) FROM lcms_order_express_log g WHERE g.order_id = o.id AND g.event_type = '取件码') AS pickup_code_count, " +
                 "a.account_no, a.douyin_no, a.user AS room " +
                 "FROM lcms_order o " +
                 "LEFT JOIN lcms_status s ON s.id = o.status " +
@@ -481,6 +526,27 @@ public class OrderRepository {
         }
         return jdbc.update("UPDATE lcms_order SET scan_express_no_time=? WHERE TRIM(scan_express_no) = ?",
                 time, scanExpressNo.trim());
+    }
+
+    /**
+     * 异常快递对账用：只给「没有入库图」的订单补 scan_image（已有图不动）。
+     *
+     * @return 1 = 补上了；0 = 本来就有图 / 订单不存在
+     */
+    public int fillScanImageIfEmpty(Long id, String imageName) {
+        if (imageName == null || imageName.trim().isEmpty()) {
+            return 0;
+        }
+        return jdbc.update(
+                "UPDATE lcms_order SET scan_image = ? WHERE id = ? AND (scan_image IS NULL OR TRIM(scan_image) = '')",
+                imageName.trim(), id);
+    }
+
+    /** 还有几条订单在用这张入库图（删文件前判引用） */
+    public int countByScanImage(String imageName) {
+        Integer c = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM lcms_order WHERE TRIM(scan_image) = ?", Integer.class, imageName);
+        return c == null ? 0 : c;
     }
 
     /** 库管填产品（仅当产品为空时写） */

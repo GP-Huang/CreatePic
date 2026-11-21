@@ -2,6 +2,7 @@ package com.lcms.service;
 
 import com.database.shangcheng.OrderRecord;
 import com.database.shangcheng.OrderRecordRepository;
+import com.lcms.config.FollowerDelayConfig;
 import com.lcms.repository.OrderRepository;
 import com.lcms.repository.StatusRepository;
 import com.shangcheng.service.ReportService;
@@ -15,9 +16,12 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 商城下单回查：报单时三平台都没跟上的订单（状态「商城下单」）在下单后 24 小时内反复查单，
+ * 商城下单回查：报单时三平台都没跟上的订单（状态「商城下单」）在下单后 N 小时内反复查单，
  *  - 查到（任一平台跟单成功）→ 补报单记录 + 状态改「已跟单」，并回填跟单系统/产品/金额；
- *  - 满 24 小时仍查不到 → 状态改「商城跟单失败」。
+ *  - 满 N 小时仍查不到 → 状态改「商城跟单失败」。
+ *
+ * <p>N = 配置表 {@code lcms_follower_delay} 的 {@code mall_expire}（默认 24 小时，**下限 1 小时**，
+ * 在「时间配置」页改，需重启生效），由 {@link FollowerDelayConfig#getMallExpireHours()} 提供。
  */
 @Service
 public class MallOrderFollowService {
@@ -25,8 +29,6 @@ public class MallOrderFollowService {
     private static final Logger log = LogManager.getLogger(MallOrderFollowService.class);
 
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-    /** 回查窗口（小时）：超出即判定跟单失败 */
-    public static final int CHECK_HOURS = 24;
     private static final String STATUS_MALL = "商城下单";
     private static final String STATUS_FOLLOWED = "已跟单";
     private static final String STATUS_FAILED = "商城跟单失败";
@@ -35,19 +37,23 @@ public class MallOrderFollowService {
     private final OrderRecordRepository orderRecordRepository;
     private final StatusRepository statusRepository;
     private final ReportService reportService;
+    private final FollowerDelayConfig delayConfig;
 
     public MallOrderFollowService(OrderRepository orderRepository,
                                   OrderRecordRepository orderRecordRepository,
                                   StatusRepository statusRepository,
-                                  ReportService reportService) {
+                                  ReportService reportService,
+                                  FollowerDelayConfig delayConfig) {
         this.orderRepository = orderRepository;
         this.orderRecordRepository = orderRecordRepository;
         this.statusRepository = statusRepository;
         this.reportService = reportService;
+        this.delayConfig = delayConfig;
     }
 
     /**
-     * 执行一次回查：先补查 24 小时内的单，再把超时未跟上的改成「商城跟单失败」。
+     * 执行一次回查：先补查 N 小时内的单，再把超时未跟上的改成「商城跟单失败」。
+     * N = {@link FollowerDelayConfig#getMallExpireHours()}（默认 24，下限 1）。
      * 返回本次「查到并转已跟单」的单数。
      */
     public int check() {
@@ -57,10 +63,11 @@ public class MallOrderFollowService {
             log.warn("商城下单回查跳过：lcms_status 缺少「{}」或「{}」", STATUS_MALL, STATUS_FOLLOWED);
             return 0;
         }
+        int hours = delayConfig.getMallExpireHours();
 
-        // ① 24 小时内的单，逐条去三平台查
+        // ① N 小时内的单，逐条去三平台查
         int followed = 0;
-        List<Map<String, Object>> rows = orderRepository.findPendingByStatus(STATUS_MALL, CHECK_HOURS);
+        List<Map<String, Object>> rows = orderRepository.findPendingByStatus(STATUS_MALL, hours);
         String now = LocalDateTime.now().format(FMT);
         for (Map<String, Object> row : rows) {
             Object idObj = row.get("orderId");
@@ -90,14 +97,14 @@ public class MallOrderFollowService {
             }
         }
 
-        // ② 超过 24 小时仍是「商城下单」→ 商城跟单失败
+        // ② 超过 N 小时仍是「商城下单」→ 商城跟单失败
         Long failedId = statusRepository.findIdByName(STATUS_FAILED);
         if (failedId == null) {
             log.warn("lcms_status 缺少「{}」，跳过超时判定", STATUS_FAILED);
         } else {
-            int expired = orderRepository.expirePendingByStatus(STATUS_MALL, failedId.intValue(), CHECK_HOURS);
+            int expired = orderRepository.expirePendingByStatus(STATUS_MALL, failedId.intValue(), hours);
             if (expired > 0) {
-                log.info("商城下单超时未跟上：{} 单 → 「{}」", expired, STATUS_FAILED);
+                log.info("商城下单超时未跟上（{} 小时）：{} 单 → 「{}」", hours, expired, STATUS_FAILED);
             }
         }
 

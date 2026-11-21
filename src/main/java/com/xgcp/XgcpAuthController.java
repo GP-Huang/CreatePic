@@ -18,7 +18,7 @@ import java.util.Map;
 /**
  * 选品后台（/xgcp.html）口令验证。
  *
- * 独立页面的入口密码（默认 654321），与管理员口令（room.admin-key）无关：
+ * 独立页面的入口密码（环境变量 XGCP_PASSWORD，无默认值），与管理员口令（room.admin-key）无关：
  *  - 通过后 Session 记一个 XGCP_OK，仅放行「BPS 商城」与「地址库」；
  *  - 「地址库」接口仍复用 /api/addresses，由 AddressController 认这个 Session。
  */
@@ -33,8 +33,11 @@ public class XgcpAuthController {
 
     private final String password;
 
-    public XgcpAuthController(@Value("${xgcp.password:654321}") String password) {
+    public XgcpAuthController(@Value("${xgcp.password:}") String password) {
         this.password = password;
+        if (password == null || password.isBlank()) {
+            log.warn("未配置选品后台口令（环境变量 XGCP_PASSWORD 为空）：/xgcp.html 登录将全部拒绝");
+        }
     }
 
     /** 是否已通过选品后台口令（供 AdminAuthFilter / AddressController 复用） */
@@ -47,7 +50,17 @@ public class XgcpAuthController {
                                                      HttpSession session) {
         String pwd = body == null ? null : body.get("password");
         Map<String, Object> m = new LinkedHashMap<>();
+        if (password == null || password.isBlank()) {
+            // 只写日志，不对前端暴露「未配置」这类内部状态
+            log.warn("选品后台登录被拒：未配置口令（环境变量 XGCP_PASSWORD 为空）；本次输入=[{}]",
+                    pwd == null ? "<null>" : pwd);
+            m.put("error", "密码错误");
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(m);
+        }
         if (pwd == null || !pwd.equals(password)) {
+            // 排查用：把（错误的）输入原样记下来，方便看出是拼错 / 多了空格 / 大小写
+            log.warn("选品后台登录失败：输入口令=[{}]（长度={}，期望长度={}）",
+                    pwd == null ? "<null>" : pwd, pwd == null ? 0 : pwd.length(), password.length());
             m.put("error", "密码错误");
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(m);
         }

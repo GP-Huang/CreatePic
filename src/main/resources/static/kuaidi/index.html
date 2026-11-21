@@ -91,8 +91,28 @@
   }
   tbody td { padding: 8px; border-bottom: 1px solid #f2f3fa; word-break: break-all; }
   tbody tr.done td { color: #9aa0b4; }
+  tbody tr.done { background: #f3fbf6; }
+  tbody tr.done td:first-child { box-shadow: inset 3px 0 0 #b7e6cd; }
+  tbody tr.done mark { background: #d7f5e5; color: #157a4d; }
   tbody tr.hit { background: #fff7ec; }
   tbody tr.hit td { font-weight: 700; }
+  mark { background: #ffe6c7; color: #b35a00; border-radius: 3px; padding: 0 1px; }
+
+  /* 搜索（F 列快递单号 / H 列扫码值） */
+  .search-box { position: relative; margin-bottom: 10px; }
+  .search-input {
+    width: 100%; border: 1px solid var(--line); border-radius: 11px;
+    padding: 11px 74px 11px 34px; font-size: 14px; color: var(--ink);
+    outline: none; background: #fbfbfe; font-family: inherit;
+  }
+  .search-input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+  .search-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(255,122,26,.14); background: #fff; }
+  .search-box .ico { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-size: 14px; color: #b6bbcd; pointer-events: none; }
+  .search-box .clear {
+    position: absolute; right: 7px; top: 50%; transform: translateY(-50%);
+    border: 0; background: #f1f2f8; color: var(--ink2); border-radius: 7px;
+    padding: 6px 11px; font-size: 12px; font-weight: 700; cursor: pointer;
+  }
   .tag {
     display: inline-block; background: #e7f7ef; color: var(--ok);
     border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 700;
@@ -195,6 +215,12 @@
       </div>
     </div>
     <input type="file" id="fileInput" accept=".xlsx,.xls" hidden>
+    <div class="search-box" id="searchBox">
+      <span class="ico">🔍</span>
+      <input id="searchInput" class="search-input" type="search" autocomplete="off"
+             placeholder="搜索快递单号 / 扫码值（F 列、H 列）">
+      <button id="clearSearchBtn" class="clear" type="button">清除</button>
+    </div>
     <table>
       <thead><tr><th>行</th><th>F 快递单号</th><th>G 状态</th><th>H 扫码值</th></tr></thead>
       <tbody id="tbody"></tbody>
@@ -235,6 +261,7 @@
   let allRows = [];
   let hideDone = true;
   let showHideDone = true;
+  let term = '';   // 搜索关键词（F 列快递单号 / H 列扫码值）
 
   const segs = location.pathname.split('/').filter(Boolean);
   const ROOM = (segs.length >= 2 && segs[1] === 'kuaidi') ? decodeURIComponent(segs[0]) : null;
@@ -255,6 +282,14 @@
 
   function nl(s) {
     return esc(s == null ? '' : String(s)).replace(/\n/g, '<br>');
+  }
+
+  /** 转义 + 换行 + 命中关键词高亮 */
+  function hl(s) {
+    let t = nl(s);
+    if (!term) return t;
+    const re = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+    return t.replace(re, m => '<mark>' + m + '</mark>');
   }
 
   async function loadData() {
@@ -281,11 +316,17 @@
   function renderRows() {
     const tbody = $('tbody');
     tbody.innerHTML = '';
-    const visible = hideDone ? allRows.filter(r => !r.done) : allRows;
+    const q = term.toLowerCase();
+    // 有关键词：F/H 列全部参与搜索（已入库的也搜出来，用绿色标识）；无关键词：按原逻辑隐藏已取件
+    const visible = q
+      ? allRows.filter(r => String(r.f || '').toLowerCase().includes(q) || String(r.h || '').toLowerCase().includes(q))
+      : (hideDone ? allRows.filter(r => !r.done) : allRows);
     if (!visible.length) {
-      const msg = allRows.length
-        ? (showHideDone ? '已全部取件（点右上角「显示已取件」查看）' : '已全部取件')
-        : '暂无数据，请先上传 Excel（F 列填快递单号）';
+      const msg = q
+        ? '没有匹配「' + esc(term) + '」的记录'
+        : (allRows.length
+            ? (showHideDone ? '已全部取件（点右上角「显示已取件」查看）' : '已全部取件')
+            : '暂无数据，请先上传 Excel（F 列填快递单号）');
       tbody.innerHTML = '<tr><td colspan="4" class="empty">' + msg + '</td></tr>';
       return;
     }
@@ -298,15 +339,15 @@
       if (row.done) g = '<span class="tag">已取件</span>';
       else if (row.partial) g = '<span class="tag-part">部分取件 ' + (row.scanned || 0) + '/' + (row.total || 0) + '</span>';
       else g = esc(row.g) || '—';
-      const fCell = row.unmatched ? '<span class="tag-unmatched">未找到</span>' : (nl(row.f) || '—');
+      const fCell = row.unmatched ? '<span class="tag-unmatched">未找到</span>' : (hl(row.f) || '—');
       let hCell;
       if (row.images && row.images.length) {
         hCell = '<div class="img-group">' +
           row.images.map(u => `<img class="cell-img" src="${esc(u)}" onclick="openImg('${esc(u)}')">`).join('') +
           '</div>';
-        if (row.h) hCell += '<div class="cell-text">' + nl(row.h) + '</div>';
+        if (row.h) hCell += '<div class="cell-text">' + hl(row.h) + '</div>';
       } else {
-        hCell = nl(row.h) || '—';
+        hCell = hl(row.h) || '—';
       }
       tr.innerHTML = `<td>${row.row}</td><td>${fCell}</td><td>${g}</td><td>${hCell}</td>`;
       tbody.appendChild(tr);
@@ -385,8 +426,22 @@
     renderRows();
   });
 
+  // 搜索：只过滤已加载的明细（后端不动）
+  $('searchInput').addEventListener('input', e => {
+    term = e.target.value.trim();
+    renderRows();
+  });
+  $('clearSearchBtn').addEventListener('click', () => {
+    $('searchInput').value = '';
+    term = '';
+    renderRows();
+    $('searchInput').focus();
+  });
+
   // 点击空白处重新聚焦输入框，方便扫码枪连续输入（preventScroll 避免页面跳回顶部）
+  // 注意：搜索框内点击不能被抢焦点
   document.addEventListener('click', e => {
+    if (e.target.closest('#searchBox')) return;
     if (!e.target.closest('button') && !e.target.closest('input[type=file]')) {
       input.focus({ preventScroll: true });
     }

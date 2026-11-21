@@ -3,8 +3,11 @@ package com.lcms.service;
 import com.database.address.Address;
 import com.database.address.AddressRepository;
 import com.database.address.AddressText;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lcms.model.Account;
 import com.lcms.repository.AccountRepository;
+import com.lcms.repository.AddrSlotRepository;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.springframework.core.io.ClassPathResource;
@@ -40,13 +43,16 @@ public class TakeAddressService {
     /** 三段地址分隔符 */
     public static final String SEP = "||||";
 
+    /** 小区名（前缀与「只拼小区」两处共用，改这里两处同步） */
+    private static final String COMMUNITY_NAME = "湖畔莲花港家园";
     /**
      * 小区地址：姓名/电话固定，地址段四部分**随机组合**
      * （区 6 选 1 × 栋 1-30 × 楼 1-4 × 房号 0-999，共 719,280 种）。
+     *
+     * <p>小区名不在这里写死，统一由 {@link #COMMUNITY_NAME} 拼，避免两处不一致。
      */
-    public static final String COMMUNITY_PREFIX = "姓名:迪 电话:19883177569 地址:浙江省杭州市西湖区丰潭路益乐新村北";
-    /** 小区名前缀（只拼小区时用，如「益乐新村北三区5栋2楼302」） */
-    private static final String COMMUNITY_NAME = "益乐新村北";
+    public static final String COMMUNITY_PREFIX =
+            "姓名:迪 电话:19883177569 地址:浙江省杭州市西湖区古荡街道" + COMMUNITY_NAME;
     /** 区：一~六 */
     private static final String[] COMMUNITY_AREAS = {"一", "二", "三", "四", "五", "六"};
     /** 栋：1-30 */
@@ -127,7 +133,7 @@ public class TakeAddressService {
      *
      * <p>目前：杭州市（省内发货，远程单不取本地地址）。写法需与 {@code data/china-regions.txt} 一致。
      */
-    private static final List<String> EXCLUDED_CITIES = List.of("杭州市");
+    private static final List<String> EXCLUDED_CITIES = List.of("杭州市", "郑州市");
 
     /** 省 → 市 → 区县（首次使用时从 classpath 加载；加载失败则为空 → 回退地址库） */
     private static volatile Map<String, Map<String, List<String>>> REGIONS = null;
@@ -135,10 +141,13 @@ public class TakeAddressService {
 
     private final AddressRepository addressRepository;
     private final AccountRepository accountRepository;
+    private final AddrSlotRepository addrSlotRepository;
 
-    public TakeAddressService(AddressRepository addressRepository, AccountRepository accountRepository) {
+    public TakeAddressService(AddressRepository addressRepository, AccountRepository accountRepository,
+                              AddrSlotRepository addrSlotRepository) {
         this.addressRepository = addressRepository;
         this.accountRepository = accountRepository;
+        this.addrSlotRepository = addrSlotRepository;
     }
 
     /**
@@ -153,25 +162,312 @@ public class TakeAddressService {
         if (cur != null && !cur.isBlank()) {
             return cur;
         }
-        String text = generate();
-        accountRepository.fillTakeAddress(a.getId(), text);
+        Generated g = generateBySlots();
+        // 地址与段编号必须一次写入（同一条 UPDATE），否则页面无法按编号定位「小区地址」等段
+        accountRepository.fillTakeAddressAndCodes(a.getId(), g.text(), g.codes());
         // 并发兜底：以库里已有的为准（同一账号只允许第一次生成成功）
         Account fresh = accountRepository.findById(a.getId());
         String saved = fresh == null ? null : fresh.getTakeAddress();
-        String result = (saved == null || saved.isBlank()) ? text : saved;
+        String savedCodes = fresh == null ? null : fresh.getAddrCodes();
+        String result = (saved == null || saved.isBlank()) ? g.text() : saved;
         a.setTakeAddress(result);
-        log.info("生成取号地址：accountId={} address={}", a.getId(), result);
+        a.setAddrCodes((savedCodes == null || savedCodes.isBlank()) ? g.codes() : savedCodes);
+        log.info("生成取号地址：accountId={} codes={} address={}", a.getId(), a.getAddrCodes(), result);
         return result;
     }
 
-    /** 随机地址 + 附近地址（各调一次地址库）+ 小区地址（四段随机组合） */
+    /**
+     * 随机地址 + 附近地址（各调一次地址库）+ 小区地址（四段随机组合）。
+     *
+     * <p><b>第一段（2026-11 改）</b>：不再是全国随机地址，而是
+     * {@link #randomDistrictFullAddress()} = 杭州随机区 + 详细地址 组合成一条完整收货地址
+     * （形如 {@code 收货人:王伟 电话:13601892596 地址:浙江省杭州市西湖区 详细地址:杭州市 西湖区 丰潭路 西斗门 湖畔莲花港家园7幢3楼}）。
+     * 旧 {@link #randomNationwide()} 仍保留，只是不再参与生成。
+     */
     private String generate() {
-        String random = randomNationwide();   // 随机地址：全国省市区随机（其它两段逻辑不变）
+        String random = randomDistrictFullAddress();   // 随机区 + 详细地址（落库后固定）
         String nearby = randomFromLibrary();
         for (int i = 0; i < NEARBY_RETRY && !random.isEmpty() && addressOnly(nearby).equals(addressOnly(random)); i++) {
             nearby = randomFromLibrary();
         }
         return random + SEP + nearby + SEP + randomCommunityAddress();
+    }
+
+    // ==================== 配置化地址（lcms_addr_slot） ====================
+
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    /** 生成结果：整串 + 段编号清单（与段严格同序同长度） */
+    public record Generated(String text, String codes) {
+    }
+
+    /**
+     * 按配置生成账号地址：按 sort_no 顺序逐段生成，**空段直接跳过**（编号也不占位），
+     * 段之间用 {@link #SEP}，编号用英文逗号。
+     *
+     * <p>配置为空（异常情况）时回退到老的三段规则，并写老格式编号 {@code random,nearby,community}
+     * （页面按老格式解析，不会串）。
+     */
+    private Generated generateBySlots() {
+        return buildFromSlots(addrSlotRepository.listEnabled());
+    }
+
+    /**
+     * 配置页「按当前表单预览」：用**传入的按钮配置**（可能还没保存）生成一份，不读库、不落库。
+     * 规则与真实生成完全相同（同样空段跳过），方便先看地址对不对再保存。
+     */
+    public Generated previewOf(List<Map<String, Object>> slots) {
+        return buildFromSlots(slots == null ? List.of() : slots);
+    }
+
+    /** 统一的段生成逻辑：遍历按钮配置 → 生成 → 空段跳过 → 拼整串 + 编号 */
+    private Generated buildFromSlots(List<Map<String, Object>> slots) {
+        List<String> segs = new ArrayList<>();
+        List<String> codes = new ArrayList<>();
+        for (Map<String, Object> slot : slots) {
+            String code = str(slot.get("code"));
+            if (code.isEmpty()) {
+                continue;
+            }
+            String text = generateOne(code, str(slot.get("rule")));
+            if (text == null || text.isBlank()) {
+                continue;   // 空段跳过
+            }
+            segs.add(text.trim());
+            codes.add(code);
+        }
+        if (segs.isEmpty()) {
+            log.warn("地址按钮配置为空或全部生成失败，回退老三段规则");
+            return new Generated(generate(), "random,nearby,community");
+        }
+        return new Generated(String.join(SEP, segs), String.join(",", codes));
+    }
+
+    /** 单个按钮生成一段地址；返回空串表示这一段不生成（调用方会跳过） */
+    private String generateOne(String code, String ruleJson) {
+        JsonNode rule = parseRule(ruleJson);
+        if (code.startsWith("rand")) {
+            String kind = rule.path("rule").asText("hz");
+            if ("nation".equals(kind)) {
+                return randomNationwide();
+            }
+            if ("lib".equals(kind)) {
+                return randomFromLibrary();
+            }
+            return randomDistrictFullAddress();
+        }
+        return switch (code) {
+            case "fq" -> fqAddress(rule);
+            case "fd" -> fdAddress(rule);
+            case "nearby" -> randomFromLibrary();
+            case "community" -> communityAddress(rule);
+            default -> "";
+        };
+    }
+
+    /** 飞区：收货人/电话（留空则随机）+ 省 + 市 + **区县随机**，末尾固定留「详细地址:」交给飞区详细 */
+    private String fqAddress(JsonNode rule) {
+        String name = rule.path("name").asText("").trim();
+        String phone = rule.path("phone").asText("").trim();
+        String province = rule.path("province").asText("").trim();
+        String city = rule.path("city").asText("").trim();
+        if (city.isEmpty()) {
+            city = defaultCityOf(province);
+        }
+        if (province.isEmpty()) {
+            province = "浙江省";
+            city = "杭州市";
+        }
+        List<String> districts = districtsOf(province, city);
+        String district = districts.isEmpty() ? "" : districts.get(RANDOM.nextInt(districts.size()));
+        String prefix = province.equals(city) ? province : province + city;   // 直辖市不重复
+        return "收货人:" + (name.isEmpty() ? randomName() : name)
+                + " 电话:" + (phone.isEmpty() ? AddressText.randomPhone() : phone)
+                + " 地址:" + prefix + district + " 详细地址:";
+    }
+
+    /** 飞区详细：人工输入的前缀 + 区/幢/楼/号（N=0 不生成）+ 暗号 */
+    private String fdAddress(JsonNode rule) {
+        String prefix = rule.path("prefix").asText("").trim();
+        String code = rule.path("code").asText("").trim();
+        String s = prefix + numberTail(rule);
+        if (!code.isEmpty()) {
+            s += " " + code;
+        }
+        return s;
+    }
+
+    /** 小区地址：姓名/电话/地区/详细地址可填 + 区/幢/楼/号（N=0 不生成）+ 暗号 */
+    private String communityAddress(JsonNode rule) {
+        String name = rule.path("name").asText("").trim();
+        String phone = rule.path("phone").asText("").trim();
+        String region = rule.path("region").asText("").trim();
+        String detail = rule.path("detail").asText("").trim();
+        String code = rule.path("code").asText("").trim();
+        StringBuilder sb = new StringBuilder();
+        if (!name.isEmpty()) {
+            sb.append("姓名:").append(name).append(' ');
+        }
+        if (!phone.isEmpty()) {
+            sb.append("电话:").append(phone).append(' ');
+        }
+        sb.append("地址:").append(region).append(detail).append(numberTail(rule));
+        if (!code.isEmpty()) {
+            sb.append(' ').append(code);
+        }
+        return sb.toString();
+    }
+
+    /** 区/幢/楼/号 四段随机（对应 N 为 0 时该段不生成），返回如 {@code 3区12幢2楼501号} */
+    private static String numberTail(JsonNode rule) {
+        int area = clamp(rule.path("areaMax").asInt(0));
+        int building = clamp(rule.path("buildingMax").asInt(0));
+        int floor = clamp(rule.path("floorMax").asInt(0));
+        int room = clamp(rule.path("roomMax").asInt(0));
+        StringBuilder sb = new StringBuilder();
+        if (area > 0) {
+            sb.append(1 + RANDOM.nextInt(area)).append('区');
+        }
+        if (building > 0) {
+            sb.append(1 + RANDOM.nextInt(building)).append('幢');
+        }
+        if (floor > 0) {
+            sb.append(1 + RANDOM.nextInt(floor)).append('楼');
+        }
+        if (room > 0) {
+            sb.append(1 + RANDOM.nextInt(room)).append('号');
+        }
+        return sb.toString();
+    }
+
+    private static int clamp(int v) {
+        return Math.max(0, Math.min(9999, v));
+    }
+
+    /** 该省该市下的区县列表（内置行政区划缺失时退回杭州各区） */
+    private static List<String> districtsOf(String province, String city) {
+        Map<String, List<String>> cities = regions().get(province);
+        List<String> list = cities == null ? null : cities.get(city);
+        if (list == null || list.isEmpty()) {
+            return hangzhouDistricts();
+        }
+        return list;
+    }
+
+    /** 省里第一个市（rule 只配了省没配市时用） */
+    private static String defaultCityOf(String province) {
+        Map<String, List<String>> cities = regions().get(province);
+        if (cities == null || cities.isEmpty()) {
+            return "";
+        }
+        return cities.keySet().iterator().next();
+    }
+
+    private static JsonNode parseRule(String json) {
+        if (json == null || json.isBlank()) {
+            return JSON.createObjectNode();
+        }
+        try {
+            JsonNode node = JSON.readTree(json);
+            return node == null ? JSON.createObjectNode() : node;
+        } catch (Exception e) {
+            log.warn("地址按钮规则 JSON 解析失败，按默认处理：{}", json);
+            return JSON.createObjectNode();
+        }
+    }
+
+    private static String str(Object v) {
+        return v == null ? "" : v.toString().trim();
+    }
+
+    /**
+     * 页面展示用：把账号地址拆成 [{code, label, text}]。
+     *
+     * <p>有 {@code addr_codes} → 严格按编号与段一一对应；
+     * 没有（老数据）→ 按老格式出 4 格：随机区 / 详细地址（从第 1 段的「详细地址:」切）/ 附近地址 / 小区地址。
+     */
+    public static List<Map<String, String>> slotsOf(Account a) {
+        List<Map<String, String>> out = new ArrayList<>();
+        if (a == null) {
+            return out;
+        }
+        String text = a.getTakeAddress();
+        if (text == null || text.isBlank()) {
+            return out;
+        }
+        String[] segs = text.split("\\|\\|\\|\\|", -1);
+        String codes = a.getAddrCodes();
+        if (codes != null && !codes.isBlank()) {
+            String[] cs = codes.split(",");
+            for (int i = 0; i < cs.length && i < segs.length; i++) {
+                String code = cs[i].trim();
+                if (code.isEmpty()) {
+                    continue;
+                }
+                out.add(slotOf(code, labelOf(code), segs[i].trim()));
+            }
+            return out;
+        }
+        String first = segs.length > 0 ? segs[0] : "";
+        int at = first.indexOf("详细地址:");
+        if (at < 0) {
+            out.add(slotOf("random", "随机区", first.trim()));
+            out.add(slotOf("detail", "详细地址", ""));
+        } else {
+            out.add(slotOf("random", "随机区", first.substring(0, at).trim()));
+            out.add(slotOf("detail", "详细地址", first.substring(at + 5).trim()));
+        }
+        out.add(slotOf("nearby", "附近地址", segs.length > 1 ? segs[1].trim() : ""));
+        out.add(slotOf("community", "小区地址", segs.length > 2 ? segs[2].trim() : ""));
+        return out;
+    }
+
+    /** 配置页预览：按**当前配置**生成一份（不落库、不绑定账号），返回整串 + 段编号 */
+    public Generated previewBySlots() {
+        return generateBySlots();
+    }
+
+    /** 省 → 市 → 区县（配置页「飞区」省市下拉用；只读，来自内置 china-regions.txt） */
+    public static Map<String, Map<String, List<String>>> regionTree() {
+        return regions();
+    }
+
+    /** 跟单页「小区地址」：按编号找 community 段；老数据取第 3 段（空串表示没有，调用方可回退现随机） */
+    public static String communityOf(Account a) {        List<Map<String, String>> slots = slotsOf(a);
+        for (Map<String, String> s : slots) {
+            if ("community".equals(s.get("code"))) {
+                return s.get("text") == null ? "" : s.get("text");
+            }
+        }
+        return "";
+    }
+
+    private static Map<String, String> slotOf(String code, String label, String text) {
+        Map<String, String> m = new LinkedHashMap<>();
+        m.put("code", code);
+        m.put("label", label);
+        m.put("text", text == null ? "" : text);
+        return m;
+    }
+
+    /** 按钮编号 → 显示名（内置映射，配置改名不影响已生成账号） */
+    public static String labelOf(String code) {
+        if (code == null) {
+            return "";
+        }
+        if (code.startsWith("rand")) {
+            String n = code.substring(4);
+            return n.isBlank() ? "随机地址" : "随机地址 " + n;
+        }
+        return switch (code) {
+            case "fq" -> "飞区";
+            case "fd" -> "飞区详细";
+            case "nearby" -> "附近地址";
+            case "community" -> "小区地址";
+            case "random" -> "随机区";
+            case "detail" -> "详细地址";
+            default -> code;
+        };
     }
 
     /**
@@ -262,6 +558,67 @@ public class TakeAddressService {
         return sb.toString();
     }
 
+    // ==================== 随机区（杭州市，取号页「随机区」按钮用） ====================
+
+    /** 杭州市「区」兜底列表（内置行政区划缺失时用；只要区，不含桐庐县/淳安县/建德市） */
+    private static final List<String> HANGZHOU_DISTRICTS_FALLBACK = List.of(
+            "上城区", "拱墅区", "西湖区", "滨江区", "萧山区", "余杭区", "临平区", "钱塘区", "富阳区", "临安区");
+
+    /** 杭州市所有「区」：优先从内置行政区划 data/china-regions.txt 取，取不到用兜底列表 */
+    public static List<String> hangzhouDistricts() {
+        List<String> out = new ArrayList<>();
+        Map<String, List<String>> cities = regions().get("浙江省");
+        List<String> ds = cities == null ? null : cities.get("杭州市");
+        if (ds != null) {
+            for (String d : ds) {
+                if (d != null && d.trim().endsWith("区")) {   // 只要「区」，排除县 / 县级市
+                    out.add(d.trim());
+                }
+            }
+        }
+        return out.isEmpty() ? HANGZHOU_DISTRICTS_FALLBACK : out;
+    }
+
+    /**
+     * 随机区：浙江省杭州市里随机一个区，收货人 / 手机号随机，**详细地址留空**等下单时自己替换。
+     *
+     * <p>形如：{@code 收货人:王伟 电话:13601892596 地址:浙江省杭州市西湖区 详细地址:}
+     *
+     * <p>每次调用都重新随机，**不落库**（与 {@code lcms_account.take_address} 无关）。
+     */
+    public static String randomDistrictAddress() {
+        List<String> districts = hangzhouDistricts();
+        String district = districts.get(RANDOM.nextInt(districts.size()));
+        return "收货人:" + randomName()
+                + " 电话:" + AddressText.randomPhone()
+                + " 地址:浙江省杭州市" + district
+                + " 详细地址:";
+    }
+
+    /**
+     * 随机区 + 详细地址 = 一条完整收货地址（**落库用**，存到 {@code take_address} 第一段）。
+     *
+     * <p>{@link #randomDistrictAddress()} 末尾正好是 {@code 详细地址:}，直接拼接
+     * {@link #randomDetailAddress()} 即为完整地址：
+     * {@code 收货人:王伟 电话:13601892596 地址:浙江省杭州市西湖区 详细地址:杭州市 西湖区 丰潭路 西斗门 湖畔莲花港家园7幢3楼}
+     */
+    public static String randomDistrictFullAddress() {
+        return randomDistrictAddress() + randomDetailAddress();
+    }
+
+    /**
+     * 详细地址（取号页「详细地址」按钮用）：固定前缀
+     * {@code 杭州市 西湖区 丰潭路 西斗门 湖畔莲花港家园} + `1~18` 幢 + `1~6` 楼。
+     *
+     * <p>形如：{@code 杭州市 西湖区 丰潭路 西斗门 湖畔莲花港家园7幢3楼}
+     * （不带姓名/电话，只补「详细地址」那一段；每次调用都重新随机，不落库）
+     */
+    public static String randomDetailAddress() {
+        int building = 1 + RANDOM.nextInt(18);
+        int floor = 1 + RANDOM.nextInt(6);
+        return "杭州市 西湖区 丰潭路 西斗门 " + COMMUNITY_NAME + building + "幢" + floor + "楼";
+    }
+
     /** 加载内置行政区划（省 → 市 → 区县），只加载一次；失败返回空表（调用方回退地址库） */
     private static Map<String, Map<String, List<String>>> regions() {
         Map<String, Map<String, List<String>>> cached = REGIONS;
@@ -319,17 +676,9 @@ public class TakeAddressService {
         return s.trim();
     }
 
-    /** 小区地址：北{一~六}区 {1-30}栋 {1-4}楼 {0-999}（每次调用都重新随机；含姓名/电话/省市区前缀，取号页用） */
+    /** 小区地址：北{一~六}区 {1-30}栋 {1-4}楼 {0-999}（每次调用都重新随机；含姓名/电话/省市区前缀，取号页/跟单页共用） */
     public static String randomCommunityAddress() {
         return COMMUNITY_PREFIX + communityTail();
-    }
-
-    /**
-     * 只返回小区那一段（**不带姓名 / 电话 / 省市区**），如 {@code 益乐新村北三区5栋2楼302}。
-     * 跟单页「需改地址」Tab 的「小区地址」按钮用这个。
-     */
-    public static String randomCommunityOnly() {
-        return COMMUNITY_NAME + communityTail();
     }
 
     /** 小区号段：{一~六}区{1-30}栋{1-4}楼{0-999} */

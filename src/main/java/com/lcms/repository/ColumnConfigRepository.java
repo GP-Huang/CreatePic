@@ -29,6 +29,8 @@ public class ColumnConfigRepository {
         PAGE_TABLES.put("account", "lcms_account");
         PAGE_TABLES.put("order", "lcms_order");
         PAGE_TABLES.put("wc", "lcms_wc_account");
+        // 异常快递（漏录快递）：新页，复用同一套显示字段配置
+        PAGE_TABLES.put("miss", "lcms_miss_express");
     }
 
     private final JdbcTemplate jdbc;

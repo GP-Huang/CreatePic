@@ -2,6 +2,7 @@ package com.lcms.service;
 
 import com.lcms.model.Account;
 import com.lcms.model.Order;
+import com.lcms.model.Person;
 import com.lcms.repository.AccountRepository;
 import com.lcms.repository.MissExpressRepository;
 import com.lcms.repository.OrderRepository;
@@ -9,8 +10,12 @@ import com.lcms.repository.PersonRepository;
 import com.zzz.RoomStore;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -32,15 +37,19 @@ public class WarehouseService {
     private final RoomStore roomStore;
     private final MissExpressRepository missExpressRepository;
     private final AccountRepository accountRepository;
+    /** 留证图目录（与 /api/lcms/file/{name}、缩略图共用） */
+    private final Path uploadDir;
 
     public WarehouseService(OrderRepository orderRepository, PersonRepository personRepository,
                             RoomStore roomStore, MissExpressRepository missExpressRepository,
-                            AccountRepository accountRepository) {
+                            AccountRepository accountRepository,
+                            @Value("${lcms.work-dir:./data/lcms}") String lcmsWorkDir) {
         this.orderRepository = orderRepository;
         this.personRepository = personRepository;
         this.roomStore = roomStore;
         this.missExpressRepository = missExpressRepository;
         this.accountRepository = accountRepository;
+        this.uploadDir = Paths.get(lcmsWorkDir).toAbsolutePath().normalize().resolve("uploads");
     }
 
     /** 入口是否可见：房间开关 showWarehouse 打开，且该房间存在 position=库管 的人员 */
@@ -113,7 +122,7 @@ public class WarehouseService {
         }
         // 未匹配：记录到漏单表（快递单号唯一，重复会提示；图一并保存，等匹配时回填到订单）
         if (missExpressRepository.existsByExpressNo(c)) {
-            throw new IllegalArgumentException("已经录该快递");
+            throw new IllegalArgumentException("[异常快递]已记录，等待跟单员补单号后自动入库");
         }
         missExpressRepository.insert(c, product.trim(), imageName);
         log.info("库管记录漏单快递：room={} code={} product={} 留证图={}", room, c, product.trim(), imageName);
@@ -180,6 +189,121 @@ public class WarehouseService {
             throw new IllegalArgumentException("快递单号需为 10~40 位字符");
         }
         return code;
+    }
+
+    // ==================== 异常快递对账 / 删除（管理页 + 12 小时定时任务） ====================
+
+    /**
+     * 异常快递对账（{@code MissExpressReconcileScheduler} 固定 12 小时一轮）：
+     * <ul>
+     *   <li>取 {@code lcms_miss_express} 里 {@code updated_at} 为空的记录；</li>
+     *   <li>拿 {@code express_no} 去 {@code lcms_order.scan_express_no} 找**已经入库**的订单
+     *       （历史问题：真人扫码入库后，每小时那轮只找「还没入库」的订单，永远标记不到，于是永远显示未匹配）；</li>
+     *   <li>匹配上 → 订单没图时先把漏单留证图共用过去（有图不动，共用一个文件名不复制文件），
+     *       补图失败本轮不标记（下轮重试）；</li>
+     *   <li>再把该漏单 {@code updated_at} 写成订单的真实入库时间 {@code scan_express_no_time}
+     *       （取不到才用当前时间），页面的「匹配入库时间」才不会显示成对账时刻。</li>
+     * </ul>
+     *
+     * @return 本次标记为已匹配的条数
+     */
+    public int reconcileMissExpress() {
+        List<Map<String, Object>> rows = missExpressRepository.findUnmatched();
+        if (rows.isEmpty()) {
+            return 0;
+        }
+        String now = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+        int marked = 0;
+        int filled = 0;
+        for (Map<String, Object> r : rows) {
+            Object codeObj = r.get("express_no");
+            if (codeObj == null) {
+                continue;
+            }
+            String code = codeObj.toString().trim();
+            if (code.isEmpty()) {
+                continue;
+            }
+            // 只看「已经入库」的订单：scan_express_no = 该单号
+            List<Order> done = orderRepository.findScannedByExpressNo(code);
+            if (done.isEmpty()) {
+                continue;   // 还没入库 → 留给每小时那轮「漏单自动入库」
+            }
+
+            // ① 先补图（订单已有图就跳过），补图失败这一轮就不标记，留给下一轮重试
+            Object imgObj = r.get("image");
+            String image = imgObj == null ? "" : imgObj.toString().trim();
+            try {
+                if (!image.isEmpty()) {
+                    for (Order o : done) {
+                        if (orderRepository.fillScanImageIfEmpty(o.getId(), image) > 0) {
+                            filled++;
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("异常快递对账补图失败（本轮不标记，下轮再试）：code={} {}", code, e.getMessage());
+                continue;
+            }
+
+            // ② 再标记已匹配：时间优先用订单的真实入库时间（scan_express_no_time），取不到才用当前时间，
+            //    否则页面「匹配入库时间」会显示成对账时刻，和真实入库时间差最多一个对账周期
+            String matchedAt = now;
+            for (Order o : done) {
+                String t = o.getScanExpressNoTime();
+                if (t != null && !t.isBlank()) {
+                    matchedAt = t.trim();
+                    break;
+                }
+            }
+            Object idObj = r.get("id");
+            if (idObj instanceof Number num) {
+                int n = missExpressRepository.markMatched(num.longValue(), matchedAt);
+                if (n > 0) {
+                    marked++;
+                }
+            }
+        }
+        log.info("异常快递对账：待查 {} 条，标记已匹配 {} 条，补入库图 {} 张", rows.size(), marked, filled);
+        return marked;
+    }
+
+    /**
+     * 删除一条异常快递（管理页）：**顺带删留证图**，但文件还有别人在用就不删。
+     *
+     * <p>判定是否还有人用：其它异常快递记录引用同一文件名，或有订单的 {@code scan_image} 就是它
+     * （自动匹配/对账会把漏单的图共用给订单，此时不能删）。
+     *
+     * @return false = 记录不存在
+     */
+    public boolean deleteMissExpress(Long id) {
+        if (id == null) {
+            return false;
+        }
+        Map<String, Object> row = missExpressRepository.findById(id);
+        if (row == null) {
+            return false;
+        }
+        int n = missExpressRepository.deleteById(id);
+        if (n <= 0) {
+            return false;
+        }
+        Object imgObj = row.get("image");
+        String image = imgObj == null ? "" : imgObj.toString().trim();
+        if (image.isEmpty()) {
+            return true;
+        }
+        if (missExpressRepository.countByImage(image) > 0 || orderRepository.countByScanImage(image) > 0) {
+            log.info("删除异常快递：留证图仍被引用，保留文件 image={}", image);
+            return true;
+        }
+        try {
+            boolean del = Files.deleteIfExists(uploadDir.resolve(image).normalize());
+            log.info("删除异常快递：留证图{} image={}", del ? "已删除" : "不存在", image);
+        } catch (Exception e) {
+            log.warn("删除留证图失败：image={} {}", image, e.getMessage());
+        }
+        return true;
     }
 
     // ==================== 后台账号弹窗 ====================
@@ -255,7 +379,94 @@ public class WarehouseService {
         m.put("douyinNo", r.get("douyin_no"));
         m.put("room", r.get("room"));
         m.put("expressHistoryCount", r.get("express_history_count"));
+        m.put("arrivedRemarkCount", r.get("arrived_remark_count"));
+        m.put("pickupCodeCount", r.get("pickup_code_count"));
         return m;
+    }
+
+    /**
+     * 库管修改「到货备注」（库管页卡片上的「修改」）：只改 {@code arrived_remark}，
+     * 每次修改往 {@code lcms_order_express_log} 记一条「到货备注」流水（操作人 = 当前库管），
+     * 历史就用该流水展示。
+     */
+    public void updateArrivedRemark(String room, Long orderId, String remark) {
+        requireWarehouse(room);
+        if (orderId == null) {
+            throw new IllegalArgumentException("缺少订单 id");
+        }
+        String r = remark == null ? "" : remark.trim();
+        if (r.length() > 200) {
+            throw new IllegalArgumentException("到货备注最多 200 字");
+        }
+        int n = orderRepository.updateArrivedRemark(orderId, r.isEmpty() ? null : r);
+        if (n <= 0) {
+            throw new IllegalArgumentException("订单不存在：" + orderId);
+        }
+        String operator = warehouseOperator(room);
+        orderRepository.insertExpressLog(orderId, "到货备注", r.isEmpty() ? "（已清空）" : r, operator);
+        log.info("库管修改到货备注：room={} orderId={} 操作人={} 备注={}", room, orderId, operator, r);
+    }
+
+    /** 到货备注历史（新的在前）：来自 express_log 的「到货备注」流水 */
+    public List<Map<String, Object>> arrivedRemarkHistory(String room, Long orderId) {
+        requireWarehouse(room);
+        if (orderId == null) {
+            throw new IllegalArgumentException("缺少订单 id");
+        }
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (Map<String, Object> r : orderRepository.listArrivedRemarkHistory(orderId)) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("remark", r.get("value"));
+            m.put("follower", r.get("follower"));
+            m.put("createdAt", r.get("created_at"));
+            list.add(m);
+        }
+        return list;
+    }
+
+    /**
+     * 库管修改「取件码」（库管页卡片上的「修改」）：只改 {@code pickup_code}，
+     * 每次修改往 {@code lcms_order_express_log} 记一条「取件码」流水（操作人 = 当前库管）。
+     */
+    public void updatePickupCode(String room, Long orderId, String code) {
+        requireWarehouse(room);
+        if (orderId == null) {
+            throw new IllegalArgumentException("缺少订单 id");
+        }
+        String c = code == null ? "" : code.trim();
+        if (c.length() > 40) {
+            throw new IllegalArgumentException("取件码最多 40 字");
+        }
+        int n = orderRepository.updatePickupCode(orderId, c.isEmpty() ? null : c);
+        if (n <= 0) {
+            throw new IllegalArgumentException("订单不存在：" + orderId);
+        }
+        String operator = warehouseOperator(room);
+        orderRepository.insertExpressLog(orderId, "取件码", c.isEmpty() ? "（已清空）" : c, operator);
+        log.info("库管修改取件码：room={} orderId={} 操作人={} 取件码={}", room, orderId, operator, c);
+    }
+
+    /** 取件码历史（新的在前）：来自 express_log 的「取件码」流水 */
+    public List<Map<String, Object>> pickupCodeHistory(String room, Long orderId) {
+        requireWarehouse(room);
+        if (orderId == null) {
+            throw new IllegalArgumentException("缺少订单 id");
+        }
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (Map<String, Object> r : orderRepository.listPickupCodeHistory(orderId)) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("code", r.get("value"));
+            m.put("follower", r.get("follower"));
+            m.put("createdAt", r.get("created_at"));
+            list.add(m);
+        }
+        return list;
+    }
+
+    /** 当前房间的库管姓名（人员表里没有时回退「库管」） */
+    private String warehouseOperator(String room) {
+        Person p = personRepository.findByShortNameAndPosition(room, "库管");
+        return (p != null && p.getName() != null && !p.getName().isBlank()) ? p.getName() : "库管";
     }
 
     /**

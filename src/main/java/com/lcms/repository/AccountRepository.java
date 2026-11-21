@@ -36,6 +36,7 @@ public class AccountRepository {
         a.setAccountNo(rs.getString("account_no"));
         a.setLoginMethod(rs.getString("login_method"));
         a.setTakeAddress(rs.getString("take_address"));
+        a.setAddrCodes(rs.getString("addr_codes"));
         a.setInsDate(rs.getString("ins_date"));
         a.setModDate(rs.getString("mod_date"));
         return a;
@@ -186,5 +187,15 @@ public class AccountRepository {
         return jdbc.update("UPDATE lcms_account SET take_address=?, mod_date=? " +
                         "WHERE id=? AND (take_address IS NULL OR TRIM(take_address) = '')",
                 takeAddress, LocalDateTime.now().format(FMT), id);
+    }
+
+    /**
+     * 写取号地址 + 段编号清单（同一次 UPDATE，两列严格对应；同样只在地址为空时写入）。
+     * 地址与编号必须同时落库，否则页面无法按编号定位「小区地址」等段。
+     */
+    public int fillTakeAddressAndCodes(Long id, String takeAddress, String addrCodes) {
+        return jdbc.update("UPDATE lcms_account SET take_address=?, addr_codes=?, mod_date=? " +
+                        "WHERE id=? AND (take_address IS NULL OR TRIM(take_address) = '')",
+                takeAddress, addrCodes, LocalDateTime.now().format(FMT), id);
     }
 }

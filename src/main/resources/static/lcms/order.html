@@ -352,7 +352,13 @@ function goPage(p) {
 function cellHtml(o, c) {
   if (c.key === 'account') return esc(accountNames[o.accountId] || '');
   if (c.key === 'status') return o.status ? '<span class="badge ' + statusColor(o.status) + '">' + esc(o.status) + '</span>' : '';
-  if (c.key === 'expressNo') return o.expressNo ? '<a href="/kuaidi/index.html" target="_blank">' + esc(o.expressNo) + '</a>' : '';
+  if (c.key === 'expressNo') {
+    if (!o.expressNo) return '';
+    // 与跟单页一致：点单号 → 新窗口百度物流查询；复制用旁边的小按钮
+    return '<a class="track-no" href="javascript:;" data-no="' + esc(o.expressNo) + '" title="点击查询物流（百度）"' +
+      ' onclick="openTrackSearch(this.dataset.no)">' + esc(o.expressNo) + '</a>' +
+      '<button class="tbl-lnk" data-no="' + esc(o.expressNo) + '" title="复制单号" onclick="copyTrackNo(this)">复制</button>';
+  }
   if (c.key === 'isRefunded') {
     const rv = (o.isRefunded === null || o.isRefunded === undefined) ? '' : String(o.isRefunded);
     if (rv === '1') return '<span class="badge err">已退款</span>';
@@ -364,7 +370,8 @@ function cellHtml(o, c) {
     if (!fileName) return '<span style="color:#c3c7d4">—</span>';
     const full = API_BASE + '/file/' + encodeURIComponent(fileName);
     // 列表只加载缩略图，点开看原图；缩略图失败自动回原图
-    return '<img class="thumb" src="/api/lcms/thumb?w=80&src=' + encodeURIComponent(full) + '"' +
+    // loading=lazy / decoding=async：滚到可视区才请求，避免一次性并发几十张图把连接挤满
+    return '<img class="thumb" loading="lazy" decoding="async" src="/api/lcms/thumb?w=80&src=' + encodeURIComponent(full) + '"' +
       ' data-full="' + esc(full) + '"' +
       ' onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src=this.dataset.full;}"' +
       ' onclick="window.open(this.dataset.full)">';

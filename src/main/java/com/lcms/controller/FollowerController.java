@@ -211,9 +211,15 @@ public class FollowerController {
         return m;
     }
 
-    /** 需改地址 Tab：「小区地址」按钮点一次拿一条新的（纯随机生成，不落库） */
+    /**
+     * 需改地址 Tab：「小区地址」按钮。
+     *
+     * <p>传 accountId 时优先返回**该账号地址里 code=community 的那一段**（新账号按 addr_codes 定位，
+     * 老账号取第 3 段）；账号没有这一段（或未传 accountId）则与以前一样现随机一条。
+     */
     @GetMapping("/{room}/api/zzz/follower/community-address")
-    public Object communityAddress(@PathVariable String room) {
+    public Object communityAddress(@PathVariable String room,
+                                   @RequestParam(value = "accountId", required = false) Long accountId) {
         if (!roomStore.exists(room)) {
             return RoomStore.notFound(room);
         }
@@ -221,7 +227,7 @@ public class FollowerController {
             throw new IllegalArgumentException("跟单员页面未开启");
         }
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("address", service.randomCommunityAddress());
+        m.put("address", service.communityAddress(accountId));
         return m;
     }
 

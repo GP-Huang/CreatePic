@@ -37,7 +37,8 @@ public class Order {
     private String scanExpressNoTime; // 扫码入库时间（重复扫同单号会刷新为最新一次）
     private String scanImage;       // 库管入库留证图文件名（存 ./data/lcms/uploads）
     private Integer isRefunded;     // 是否被人工退款（0=否 1=是）
-    private String orderAddress;    // 下单地址（随机地址||||附近地址||||小区地址，取号时从账号复制，之后不变）
+    private String orderAddress;    // 下单地址（N 段，用 |||| 分隔，取号时从账号复制，之后不变）
+    private String addrCodes;       // 下单地址每段对应的按钮编号（与 orderAddress 同序同长度，快照）
     private String refundRequestedAt; // 跟单员人工申请退款的时间（审计；NULL=非人工申请）
     private String refundRemark;      // 退款备注（确认已退款 / 无需退款 / 申请退款 时必填）
     private Integer refundDetected;   // 只读：order_record.refundDetected（1=系统退款反查发现），来自联表

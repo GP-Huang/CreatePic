@@ -1,6 +1,7 @@
 package com.lcms.controller;
 
 import com.lcms.repository.PersonRepository;
+import com.lcms.service.TakeAddressService;
 import com.lcms.service.TakeNumberService;
 import com.zzz.RoomStore;
 import org.apache.logging.log4j.LogManager;
@@ -98,6 +99,32 @@ public class TakeNumberController {
     @GetMapping("/{room}/api/zzz/take-number/current")
     public Object current(@PathVariable String room) {
         return guard(room, () -> Resp.ok(service.current(room)));
+    }
+
+    /**
+     * 随机区：浙江省杭州市随机一个区，姓名/手机号随机，详细地址留占位（下单时自己替换）。
+     * 每次调用都重新随机，**不落库**。
+     */
+    @GetMapping("/{room}/api/zzz/take-number/random-district")
+    public Object randomDistrict(@PathVariable String room) {
+        return guard(room, () -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("text", TakeAddressService.randomDistrictAddress());
+            return Resp.ok(m);
+        });
+    }
+
+    /**
+     * 详细地址：`杭州市 西湖区 丰潭路 西斗门 湖畔莲花港家园` + 1~18 幢 + 1~6 楼。
+     * 每次调用都重新随机，**不落库**。
+     */
+    @GetMapping("/{room}/api/zzz/take-number/random-detail-address")
+    public Object randomDetailAddress(@PathVariable String room) {
+        return guard(room, () -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("text", TakeAddressService.randomDetailAddress());
+            return Resp.ok(m);
+        });
     }
 
     @PostMapping("/{room}/api/zzz/take-number/take")

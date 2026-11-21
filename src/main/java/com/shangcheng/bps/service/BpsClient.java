@@ -12,6 +12,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 import java.net.URI;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -22,6 +23,8 @@ import java.util.Map;
  *  GET  /mall/klLiveRoomProduct/queryKlLiveRoomProductQdH5Page -> {errCode:0, data:{total, records:[...]}}
  *  GET  /mall/klLiveRoomProduct/getBrandList                  -> {errCode:0, data:[品牌名...]}
  *  GET  /mall/klProductCategory/queryKlProductCategoryPage     -> {errCode:0, data:{records:[...]}}
+ *  POST /mall/bdOrderReport/queryOrderSimpleByOrderSnList      -> 按订单号查订单（报单前/反查）
+ *  POST /mall/bdOrderReport/addOrderReportWeb                 -> 报单（只传订单号）
  *
  * 统一响应 {errCode, errMsg, data}，errCode=0 成功。
  */
@@ -91,6 +94,32 @@ public class BpsClient {
                 .queryParam("current", 1).queryParam("size", 50).build().encode().toUri();
         return toData(wb.baseUrl(baseUrl).build().get().uri(uri).headers(h -> headers(h, token, userId)).retrieve(),
                 "GET " + uri);
+    }
+
+    /** 报单前：按抖音订单号批量查订单（查不到的号不会出现在返回的 orderList 里） */
+    public JsonNode queryOrdersBySn(String token, String userId, List<String> snList) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("thirdOrderSnList", snList);
+        URI uri = URI.create(baseUrl + "mall/bdOrderReport/queryOrderSimpleByOrderSnList");
+        WebClient.RequestBodySpec spec = wb.baseUrl(baseUrl).build().post().uri(uri)
+                .headers(h -> headers(h, token, userId))
+                .contentType(MediaType.APPLICATION_JSON);
+        return toData(spec.bodyValue(body).retrieve(), "POST " + uri);
+    }
+
+    /**
+     * 报单：body 只传渠道账号 + 订单号列表，商品/金额/时间由平台自己查。
+     * 注意 errCode=0 只代表请求成功，是否真报上要看返回的「有效订单数」。
+     */
+    public JsonNode addOrderReport(String token, String userId, String qdAccountId, List<String> snList) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("qdAccountId", qdAccountId);
+        body.put("thirdOrderSnList", snList);
+        URI uri = URI.create(baseUrl + "mall/bdOrderReport/addOrderReportWeb");
+        WebClient.RequestBodySpec spec = wb.baseUrl(baseUrl).build().post().uri(uri)
+                .headers(h -> headers(h, token, userId))
+                .contentType(MediaType.APPLICATION_JSON);
+        return toData(spec.bodyValue(body).retrieve(), "POST " + uri);
     }
 
     private static void headers(HttpHeaders h, String token, String userId) {

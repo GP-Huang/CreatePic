@@ -124,7 +124,7 @@
 | 触发 | 说明 |
 |---|---|
 | `DxtSnapshotScheduler` `cron = "0 0 4 * * *"` | 每天 04:00 自动抓一次 |
-| `POST /api/rebate/dxt/snapshot?password=` | 手动触发，密码复用 `lcms.sql-password`（默认 `hgp123456`），约 30 秒 |
+| `POST /api/rebate/dxt/snapshot?password=` | 手动触发，密码复用 `lcms.sql-password`（环境变量 `LCMS_SQL_PASSWORD`，无默认值），约 30 秒 |
 
 查询接口（`date` 不传则取最新有数据的日期）：
 
