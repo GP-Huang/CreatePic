@@ -28,13 +28,28 @@
   .head .logo { width: 38px; height: 38px; border-radius: 11px; background: var(--grad); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
   .head h1 { font-size: 19px; font-weight: 900; }
   .head .sub { font-size: 12px; color: var(--ink2); font-weight: 400; margin-top: 2px; }
+  .head-btns { margin-left: auto; display: flex; gap: 8px; flex-shrink: 0; }
   .toggle-done {
-    margin-left: auto; flex-shrink: 0;
+    flex-shrink: 0;
     border: 1px solid var(--line); background: #fff; color: var(--ink2);
     border-radius: 9px; padding: 7px 12px; font-size: 13px; font-weight: 700;
     cursor: pointer; white-space: nowrap;
   }
   .toggle-done:active { background: #f4f5fb; }
+  .toggle-done.on { background: var(--grad); color: #fff; border-color: transparent; }
+  .toggle-done:disabled { opacity: .5; }
+
+  /* 编辑模式（类 Excel） */
+  .tbl-wrap.edit td.cell { cursor: cell; }
+  .tbl-wrap.edit:focus { outline: none; }
+  td.sel { outline: 2px solid var(--accent); outline-offset: -2px; background: #fff6ee !important; }
+  td.dirty .cv { background: #fff3cd; box-shadow: inset 0 0 0 1px #f0d48a; border-radius: 4px; }
+  td.cell .cv { padding: 1px 2px; min-height: 18px; white-space: pre-wrap; }
+  .cell-input {
+    width: 100%; border: 1px solid var(--accent); border-radius: 5px;
+    padding: 2px 4px; font: inherit; color: var(--ink); background: #fff; outline: none;
+  }
+  textarea.cell-input { resize: vertical; min-height: 26px; line-height: 1.4; }
 
   .stats {
     display: flex; gap: 10px; margin-bottom: 12px;
@@ -64,9 +79,10 @@
   .btn-primary:active { transform: scale(.97); }
 
   .last-result { margin-top: 12px; min-height: 22px; font-size: 14px; line-height: 1.6; }
-  .last-result.ok { color: var(--ok); font-weight: 700; }
-  .last-result.err { color: var(--err); font-weight: 700; }
-  .last-result.warn { color: var(--warn); font-weight: 700; }
+  .last-result:not(:empty) { padding: 10px 12px; border-radius: 10px; background: #f6f7fb; }
+  .last-result.ok { color: var(--ok); font-weight: 700; background: #eaf8f1; }
+  .last-result.err { color: var(--err); font-weight: 700; background: #fdeeef; }
+  .last-result.warn { color: var(--warn); font-weight: 700; background: #fff8e6; }
 
   .cam-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
   .cam-btn {
@@ -83,14 +99,15 @@
     border-radius: 9px; padding: 7px 12px; font-size: 13px; font-weight: 700; cursor: pointer;
   }
   .mini:active { background: #f4f5fb; }
+  button:disabled { opacity: .55; cursor: not-allowed; }
 
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
   thead th {
     text-align: left; color: var(--ink2); font-weight: 700; font-size: 12px;
     padding: 6px 8px; border-bottom: 1px solid var(--line);
   }
-  tbody td { padding: 8px; border-bottom: 1px solid #f2f3fa; word-break: break-all; }
-  tbody tr.done td { color: #9aa0b4; }
+  tbody td { padding: 8px; border-bottom: 1px solid #f2f3fa; word-break: break-all; }  tbody tr:hover td { background:#fafbff; }
+  tbody td:nth-child(2), tbody td:nth-child(4) { font-variant-numeric: tabular-nums; letter-spacing:.2px; }  tbody tr.done td { color: #9aa0b4; }
   tbody tr.done { background: #f3fbf6; }
   tbody tr.done td:first-child { box-shadow: inset 3px 0 0 #b7e6cd; }
   tbody tr.done mark { background: #d7f5e5; color: #157a4d; }
@@ -121,11 +138,21 @@
     display: inline-block; background: #fff3e0; color: #e8890c;
     border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 700;
   }
-  .tag-unmatched {
-    display: inline-block; background: #fdecec; color: var(--err);
-    border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 700;
+  /* 可点击修改的取件状态 */
+  .tag-edit { cursor: pointer; }
+  .tag-edit:hover { filter: brightness(.95); }
+  .st-empty {
+    display: inline-block; border: 1px dashed #cfd3e2; color: #9aa0b4;
+    border-radius: 6px; padding: 2px 8px; font-size: 12px;
   }
-  tbody tr.unmatched td { background: #fffafa; }
+  .st-select {
+    width: 100%; min-width: 92px; padding: 4px 6px; border: 1px solid var(--accent);
+    border-radius: 7px; font-size: 13px; background: #fff; color: var(--ink); font-family: inherit;
+  }
+  .demo-bar {
+    background: #eef4ff; border: 1px solid #cfdfff; color: #2f5fa8;
+    border-radius: 12px; padding: 9px 12px; font-size: 12px; line-height: 1.7; margin-bottom: 12px;
+  }
   .empty { text-align: center; color: var(--ink2); padding: 22px 0; font-size: 13px; }
 
   .hint { margin-top: 4px; font-size: 12px; color: #b0a89c; line-height: 1.7; padding: 0 4px; }
@@ -152,19 +179,6 @@
   .img-modal.show { display: flex; }
   .img-modal img { max-width: 100%; max-height: 88vh; border-radius: 12px; }
 
-  /* 未找到单号：询问是否记录 */
-  .miss-modal {
-    position: fixed; inset: 0; background: rgba(28,30,50,.5); z-index: 1200;
-    display: none; align-items: center; justify-content: center; padding: 20px;
-  }
-  .miss-modal.show { display: flex; }
-  .miss-card { background: #fff; border-radius: 16px; padding: 18px; width: 100%; max-width: 380px; }
-  .miss-card h3 { font-size: 17px; margin-bottom: 8px; }
-  .miss-card .code { font-size: 15px; font-weight: 700; color: var(--ink); word-break: break-all; background: #f7f8fc; border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; }
-  .miss-card .tip { font-size: 13px; color: var(--ink2); line-height: 1.7; margin-bottom: 14px; }
-  .miss-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .miss-acts .btn-primary { margin-top: 0; }
-  .miss-acts .btn-ghost { padding: 15px 0; border: 1px solid var(--line); border-radius: 13px; background: #fff; color: var(--ink2); font-size: 16px; font-weight: 700; cursor: pointer; }
   .back-top {
     position: fixed; right: 18px; bottom: 24px; z-index: 900;
     width: 46px; height: 46px; border: 0; border-radius: 50%;
@@ -175,17 +189,93 @@
   }
   .back-top.show { display: flex; }
   .back-top:active { transform: scale(.92); }
+
+  /* 列识别确认卡 / 体检提醒 */
+  .detect-card {
+    background:#fff8ec; border:1px solid #ffe0b2; border-radius:14px;
+    padding:12px 14px; margin-bottom:12px;
+  }
+  .detect-card .t { font-size:14px; font-weight:800; color:#b35a00; }
+  .detect-card .d { font-size:13px; color:var(--ink2); margin-top:6px; line-height:1.8; }
+  .detect-card .d b { color:var(--ink); }
+  .detect-card .acts { display:flex; gap:10px; margin-top:10px; }
+  .detect-card .acts button {
+    padding:8px 14px; border-radius:9px; border:1px solid var(--line);
+    background:#fff; font-size:13px; font-weight:700; cursor:pointer;
+  }
+  .detect-card .acts button.primary { background:var(--grad); color:#fff; border:0; }
+  .warn-box {
+    background:#fff4f4; border:1px solid #ffd9d9; color:#c0392b;
+    border-radius:12px; padding:10px 12px; font-size:13px; line-height:1.8; margin-bottom:10px;
+  }
+  .warn-box .w { display:block; }
+
+  /* 列设置弹窗 */
+  .col-modal {
+    position:fixed; inset:0; background:rgba(28,30,50,.5); z-index:1300;
+    display:none; align-items:center; justify-content:center; padding:20px;
+  }
+  .col-modal.show { display:flex; }
+  .col-card { background:#fff; border-radius:16px; padding:18px; width:100%; max-width:430px; }
+  .col-card h3 { font-size:16px; margin-bottom:4px; }
+  .col-card .sub { font-size:12px; color:#999; margin-bottom:12px; }
+  .col-card .row { display:flex; align-items:center; gap:10px; margin-bottom:9px; }
+  .col-card .row label { width:76px; font-size:13px; color:#666; flex-shrink:0; }
+  .col-card select { flex:1; min-width:0; padding:9px 10px; border:1px solid var(--line); border-radius:9px; font-size:14px; background:#fbfbfe; }
+  .col-card .chk { display:flex; align-items:center; gap:8px; font-size:13px; color:#666; margin:12px 0; }
+  .col-card .btns { display:flex; gap:10px; margin-top:6px; }
+  .col-card .btns button { flex:1; padding:11px 0; border-radius:10px; border:0; font-size:14px; font-weight:700; cursor:pointer; }
+  .col-card .btns .cancel { background:#eee; color:#333; }
+  .col-card .btns .ok { background:var(--grad); color:#fff; }
+
+  /* 入库进度条 */
+  .progress { height:8px; border-radius:999px; background:#ffe8d4; overflow:hidden; margin:-4px 0 12px; }
+  .progress i {
+    display:block; height:100%; width:0; border-radius:999px;
+    background:linear-gradient(90deg,#ffb066 0%,#22a06b 100%); transition:width .3s;
+  }
+
+  /* 明细滚动区 + 粘性表头 */
+  .tbl-wrap { max-height:62vh; overflow:auto; border-radius:10px; }
+  .tbl-wrap thead th { position:sticky; top:0; background:#fff; z-index:2; box-shadow:inset 0 -1px 0 var(--line); }
+  .tbl-wrap table { min-width:420px; }
+
+  /* 拖拽上传高亮 */
+  .wrap.drag-over { outline:2px dashed var(--accent); outline-offset:-6px; border-radius:18px; }
+  .empty .mini { margin-top:12px; padding:9px 18px; font-size:14px; }
+
+  @media (max-width: 480px) {
+    body { padding:10px; }
+    .head { gap:8px; margin-bottom:10px; }
+    .head h1 { font-size:17px; }
+    .head .sub { font-size:11px; }
+    .stat { padding:8px 10px; border-radius:12px; }
+    .stat .num { font-size:19px; }
+    .cam-row { grid-template-columns:1fr; }
+    .toolbar { flex-wrap:wrap; gap:8px; }
+    .col-card { padding:16px 14px; }
+    .col-card .row label { width:66px; font-size:12px; }
+    .tbl-wrap { max-height:56vh; }
+  }
 </style>
 </head>
 <body>
 <div class="wrap">
+  <div id="demoBar" class="demo-bar" style="display:none">
+    <b>演示模式</b>：下面是假数据，扫码/改状态只在本页生效，不会写 Excel。可以直接输 <code>79202452386475</code>（已取件）、<code>79202502923236</code>（未取件）、<code>79202502923237</code>（一票多件）试试。
+  </div>
   <div class="head">
     <span class="logo">📦</span>
     <div>
       <h1>快递入库</h1>
-      <div class="sub">扫码比对 F 列快递单号，命中后 G 列写「已取件」、H 列写扫码值</div>
+      <div class="sub" id="pageSub">扫码比对快递单号列，命中后自动在右侧写「取件状态」</div>
     </div>
-    <button id="toggleDoneBtn" class="toggle-done" type="button" style="display:none">显示已取件</button>
+    <div class="head-btns">
+      <button id="toggleDoneBtn" class="toggle-done" type="button" style="display:none">显示已取件</button>
+      <button id="saveEditsBtn" class="toggle-done" type="button" style="display:none" disabled>保存</button>
+      <button id="showAllColsBtn" class="toggle-done" type="button">显示所有列</button>
+      <button id="editModeBtn" class="toggle-done" type="button">编辑</button>
+    </div>
   </div>
 
   <div class="stats">
@@ -193,6 +283,9 @@
     <div class="stat green"><div class="num" id="doneNum">0</div><div class="lbl">已入库</div></div>
     <div class="stat"><div class="num" id="fileState">—</div><div class="lbl">Excel 文件</div></div>
   </div>
+  <div class="progress"><i id="progBar"></i></div>
+
+  <div id="detectCard" class="detect-card" style="display:none"></div>
 
   <div class="card">
     <div class="scan-label">扫描快递条码</div>
@@ -210,25 +303,29 @@
     <div class="toolbar">
       <span class="t-title">明细</span>
       <div class="t-btns">
+        <button id="colSettingBtn" class="mini">选择快递列</button>
         <button id="uploadBtn" class="mini">上传 Excel</button>
         <button id="downloadBtn" class="mini">下载 Excel</button>
       </div>
     </div>
+    <div id="warnBox" class="warn-box" style="display:none"></div>
     <input type="file" id="fileInput" accept=".xlsx,.xls" hidden>
     <div class="search-box" id="searchBox">
       <span class="ico">🔍</span>
       <input id="searchInput" class="search-input" type="search" autocomplete="off"
-             placeholder="搜索快递单号 / 扫码值（F 列、H 列）">
+             placeholder="搜索快递单号">
       <button id="clearSearchBtn" class="clear" type="button">清除</button>
     </div>
-    <table>
-      <thead><tr><th>行</th><th>F 快递单号</th><th>G 状态</th><th>H 扫码值</th></tr></thead>
-      <tbody id="tbody"></tbody>
-    </table>
+    <div class="tbl-wrap">
+      <table>
+        <thead id="thead"><tr><th>行</th><th id="thCode">快递单号</th><th id="thStatus">取件状态</th></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
   </div>
 
-  <div class="hint">
-    扫码枪会像键盘一样把条码内容打进来并自动回车，保持输入框有光标即可连续扫码。若扫码结果与 F 列不完全一致（如数字存储格式差异），会提示「未找到」，需人工核对。
+  <div class="hint" id="footTip">
+    扫码枪会像键盘一样把条码内容打进来并自动回车，保持输入框有光标即可连续扫码。若扫码结果与表里的单号不完全一致（如数字存储格式差异），会提示「未找到」，需人工核对。
   </div>
 </div>
 
@@ -238,14 +335,16 @@
   <img id="imgModalImg" alt="预览">
 </div>
 
-<div class="miss-modal" id="missModal">
-  <div class="miss-card">
-    <h3>未找到匹配单号</h3>
-    <div class="code" id="missCode"></div>
-    <div class="tip">F 列里没有这个单号。要把它记录到 H 列末尾（备查）吗？</div>
-    <div class="miss-acts">
-      <button class="btn-ghost" type="button" onclick="closeMiss(false)">不记录</button>
-      <button class="btn-primary" type="button" onclick="closeMiss(true)">记录</button>
+<div class="col-modal" id="colModal">
+  <div class="col-card">
+    <h3>列设置</h3>
+    <div class="sub">下拉里带的是该列的示例值，选错会扫不上</div>
+    <div class="row"><label>快递单号列</label><select id="colCode"></select></div>
+    <div class="sub" style="margin:8px 0 0">「取件状态」不用选：扫码命中后会自动加在单号列右边</div>
+    <label class="chk"><input type="checkbox" id="looseChk">宽松匹配（忽略字母前缀，只比数字串）</label>
+    <div class="btns">
+      <button class="cancel" type="button" onclick="closeColModal()">取消</button>
+      <button class="ok" type="button" onclick="saveColModal()">保存</button>
     </div>
   </div>
 </div>
@@ -292,66 +391,705 @@
     return t.replace(re, m => '<mark>' + m + '</mark>');
   }
 
+  // ===== 演示模式：双击本地文件（file://）或加 ?demo=1 时启用，方便点击测试；正式部署不生效 =====
+  const DEMO = (function () {
+    const on = location.protocol === 'file:' || /[?&]demo=1/.test(location.search);
+    const H = { '0': '序号', '1': '快递单号', '2': '取件状态', '3': '商品名称', '4': '收件人', '5': '电话' };
+    const rows = [
+      ['1', '79202452386475', '已取件', '康比特蛋白粉 750g', '张三', '13800000001'],
+      ['2', '79202502923236', '', '肌酸 300g', '李四', '13800000002'],
+      ['3', '79202502923237\n79202502923238', '部分取件 1/2 (79202502923237)', '维生素 C', '王五', '13800000003'],
+      ['4', '79202502923239', '', '鱼油 100 粒', '赵六', '13800000004'],
+      ['5', '79202502923240', '已取件', '蛋白棒 12 支', '孙七', '13800000005'],
+      ['6', '79202502923241', '', '左旋肉碱', '周八', '13800000006']
+    ];
+    let confirmed = false;
+    const norm = s => String(s == null ? '' : s).replace(/\s/g, '').toUpperCase();
+
+    function payload() {
+      const out = rows.map((r, i) => {
+        const code = r[1], st = r[2];
+        const codes = code.split('\n');
+        const done = st.startsWith('已取件');
+        const partial = st.startsWith('部分取件');
+        const m = st.match(/(\d+)\s*\/\s*(\d+)/);
+        const scanned = done ? codes.length : (partial && m ? Number(m[1]) : 0);
+        return { row: i + 2, f: code, g: st, done, partial, scanned, total: codes.length, cells: r.slice() };
+      });
+      return {
+        file: '演示数据.xlsx', exists: true, showHideDone: false, colCount: 6,
+        total: out.reduce((s, x) => s + x.total, 0),
+        done: out.reduce((s, x) => s + (x.done ? x.total : x.scanned), 0),
+        headers: H, rows: out,
+        columns: { codeCol: 1, codeName: 'B', statusCol: 2, statusName: 'C', confirmed: confirmed, looseMatch: false, headers: H },
+        detect: confirmed ? null : {
+          sheetName: 'Sheet1', headerRow: 0, dataStartRow: 1, codeCol: 1, confidence: 0.95,
+          codeReason: '表头「快递单号」含单号字样，从左往右第一个命中的就是它',
+          warnings: ['第 4 行是「一票多件」（单元格里两个单号），扫码后按单号逐个计数'],
+          samples: { '1': ['79202452386475', '79202502923236'] },
+          headerText: H
+        }
+      };
+    }
+
+    function scan(code) {
+      const target = norm(code);
+      for (let i = 0; i < rows.length; i++) {
+        const codes = rows[i][1].split('\n');
+        if (!codes.some(c => norm(c) === target)) continue;
+        const rowNo = i + 2;
+        if (rows[i][2].startsWith('已取件')) {
+          lastRow = rowNo;
+          showToast('第 ' + rowNo + ' 行该单号已取件过（重复扫码）', 'warn');
+          applyData(payload());
+          return;
+        }
+        const prev = (rows[i][2].match(/\(([^)]*)\)/) || [])[1] || '';
+        const list = prev ? prev.split(',').map(s => s.trim()).filter(Boolean) : [];
+        if (!list.some(s => norm(s) === target)) list.push(code.trim());
+        const hit = codes.filter(c => list.some(s => norm(s) === norm(c))).length;
+        const done = hit >= codes.length;
+        rows[i][2] = done ? '已取件' : ('部分取件 ' + hit + '/' + codes.length + ' (' + list.join(',') + ')');
+        lastRow = rowNo;
+        showToast('第 ' + rowNo + ' 行' + (done ? '取件成功：' : '已扫 ' + hit + '/' + codes.length + '：') + code, 'ok');
+        applyData(payload());
+        return;
+      }
+      lastRow = null;
+      showToast('未找到匹配单号：' + code + '（演示数据里没有这条）', 'err');
+      const lr = $('lastResult');
+      lr.textContent = '未找到匹配单号：' + code;
+      lr.className = 'last-result err';
+      applyData(payload());
+    }
+
+    function setStatus(rowNo, value) {
+      const r = rows[rowNo - 2];
+      if (!r) return;
+      r[2] = (value === '未取件' ? '' : value);
+      showToast('第 ' + rowNo + ' 行已' + (value === '未取件' ? '标记为未取件' : '标记为「' + value + '」'), 'ok');
+      applyData(payload());
+    }
+
+    function confirm() {
+      confirmed = true;
+      showToast('列已保存（演示模式不写文件）', 'ok');
+      applyData(payload());
+      return true;
+    }
+
+    function applyEdits(list, silent) {
+      let n = 0;
+      list.forEach(it => {
+        const r = rows[it.row - 2];
+        if (!r) return;
+        while (r.length <= it.col) r.push('');
+        r[it.col] = it.value == null ? '' : String(it.value);
+        n++;
+      });
+      if (!silent) showToast('已保存 ' + n + ' 处修改（演示模式不写文件）', 'ok');
+      applyData(payload());
+    }
+
+    return { on, payload, scan, setStatus, confirm, applyEdits };
+  })();
+
+  let curColumns = null;   // 当前生效的列（后端给出）
+  let curDetect = null;    // 未确认时的识别结果（含候选/示例/体检）
+  let curHeaders = null;   // 列索引 → 表头文字（用于显示「F · 快递单号」）
+  let curColCount = 0;
+  let showAllCols = false;  // 明细是否显示 Excel 的所有列
+
+  // ===== 编辑模式（类 Excel）=====
+  let editMode = false;            // 编辑模式：表格可点选/改单元格
+  let prevShowAll = false;         // 进编辑前的“显示所有列”状态，退出时恢复
+  let fileMtime = 0;               // 文件修改时间（保存时校验，防覆盖别人）
+  let focusCell = null;            // 当前选中格 { row, col }（Excel 行号 / 0 起列号）
+  let selRect = null;              // 选中区域 { r1, c1, r2, c2 }
+  let dragging = false;            // 是否正在拖拽选区
+  const pendingEdits = new Map();  // "row:col" → 新值（还没保存）
+  let autoSaveTimer = null;        // 自动保存定时器（每 10 秒）
+  let saving = false;              // 正在保存（防重入）
+  const AUTOSAVE_MS = 10000;
+
   async function loadData() {
+    if (DEMO.on) {
+      $('demoBar').style.display = '';
+      applyData(DEMO.payload());
+      return;
+    }
     try {
       const r = await fetch(API + '/data');
       if (r.status === 404) {
         showToast('地址不存在', 'err');
         return;
       }
-      const d = await r.json();
-      $('totalNum').textContent = d.total;
-      $('doneNum').textContent = d.done;
-      $('fileState').textContent = d.exists ? '已就绪' : '未上传';
-      allRows = d.rows || [];
-      showHideDone = d.showHideDone !== false;
-      $('toggleDoneBtn').style.display = showHideDone ? '' : 'none';
-      if (!showHideDone) hideDone = false;
-      renderRows();
+      applyData(await r.json());
     } catch (e) {
       showToast('加载失败', 'err');
     }
+  }
+
+  function applyData(d) {
+    $('totalNum').textContent = d.total;
+    $('doneNum').textContent = d.done;
+    $('fileState').textContent = d.exists ? '已就绪' : '未上传';
+    const pct = d.total > 0 ? Math.round(d.done * 100 / d.total) : 0;
+    const prog = document.querySelector('.progress');
+    if (d.total > 0) {
+      prog.style.display = '';
+      $('progBar').style.width = pct + '%';
+    } else {
+      prog.style.display = 'none';
+    }
+    allRows = d.rows || [];
+    fileMtime = d.mtime || 0;
+    showHideDone = d.showHideDone !== false;
+    $('toggleDoneBtn').style.display = showHideDone ? '' : 'none';
+    if (!showHideDone) hideDone = false;
+    applyColumnsMeta(d);
+    renderRows();
+  }
+
+  /** 表头 / 体检提醒 / 列识别确认卡 */
+  function applyColumnsMeta(d) {
+    curColumns = d.columns || null;
+    curDetect = d.detect || null;
+    curHeaders = (d.headers && Object.keys(d.headers).length) ? d.headers
+      : ((d.detect && d.detect.headerText) || null);
+    // 列数：d.colCount、当前列、识别列三者取最大（兼容 detect 不带 statusCol/scanCol 的情况）
+    const num = v => (typeof v === 'number' && v >= 0 ? v : 0);
+    const maxOf = o => (o ? Math.max(num(o.codeCol) + 1, num(o.statusCol) + 1, num(o.scanCol) + 1) : 0);
+    curColCount = Math.max(d.colCount || 0, maxOf(curColumns), maxOf(curDetect));
+
+    if (curColumns) {
+      $('pageSub').textContent = '扫码比对 ' + curColumns.codeName + ' 列快递单号，命中后自动在右侧写「取件状态」';
+      $('searchInput').placeholder = '搜索快递单号（' + curColumns.codeName + ' 列）';
+    }
+    renderHead();
+
+    const ws = (curDetect && curDetect.warnings) || [];
+    const box = $('warnBox');
+    if (ws.length) {
+      box.innerHTML = ws.map(w => '<span class="w">⚠️ ' + esc(w) + '</span>').join('');
+      box.style.display = '';
+    } else {
+      box.innerHTML = '';
+      box.style.display = 'none';
+    }
+
+    const card = $('detectCard');
+    if (!(curDetect && curColumns && !curColumns.confirmed)) {
+      card.style.display = 'none';
+      card.innerHTML = '';
+      return;
+    }
+    const conf = Math.round((curDetect.confidence || 0) * 100);
+    const hdr = headerOf(curColumns.codeCol);
+    const arr = curDetect.samples && curDetect.samples[curColumns.codeCol];
+    const pv = (arr && arr[0]) ? esc(String(arr[0]).slice(0, 16)) : '';
+    card.innerHTML =
+      '<div class="t">把 ' + esc(curColumns.codeName) + ' 列' + (hdr ? '「' + esc(hdr) + '」' : '') +
+      '当作快递单号列，对吗？</div>' +
+      '<div class="d">' + (curDetect.codeReason ? esc(curDetect.codeReason) + '<br>' : '') +
+      (pv ? '示例值：' + pv + ' ' : '') + (conf ? '（置信度 ' + conf + '%）' : '') +
+      '<br>确认后扫码命中时，会自动在它右侧加一列「取件状态」</div>' +
+      '<div class="acts"><button class="primary" id="detectOk" type="button">对，就这样</button>' +
+      '<button id="detectEdit" type="button">不对，换一列</button></div>';
+    card.style.display = '';
+    $('detectOk').onclick = () => confirmColumns({
+      sheetName: curDetect.sheetName, headerRow: curDetect.headerRow, dataStartRow: curDetect.dataStartRow,
+      codeCol: curDetect.codeCol
+    });
+    $('detectEdit').onclick = openColModal;
+  }
+
+  async function confirmColumns(body) {
+    if (DEMO.on) return DEMO.confirm();
+    try {
+      const r = await fetch(API + '/columns/confirm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      const d = await r.json();
+      if (!r.ok) { showToast(d.error || '保存失败', 'err'); return false; }
+      showToast('列已保存', 'ok');
+      curDetect = null;
+      applyData(d);
+      return true;
+    } catch (e) {
+      showToast('网络错误', 'err');
+      return false;
+    }
+  }
+
+  function letterOf(c) {
+    if (c < 0) return '?';
+    if (c < 26) return String.fromCharCode(65 + c);
+    return String.fromCharCode(65 + Math.floor(c / 26) - 1) + String.fromCharCode(65 + c % 26);
+  }
+
+  /** 表头文字（优先用识别结果，其次 d.headers，最后 columns.json 里存的快照） */
+  function headerOf(c) {
+    const hs = (curDetect && curDetect.headerText) || curHeaders || (curColumns && curColumns.headers) || {};
+    return hs[c] || '';
+  }
+
+  function openColModal() {
+    const src = curDetect || curColumns || {};
+    const cur = curColumns || {};
+    const hs = (curDetect && curDetect.headerText) || curHeaders || (curColumns && curColumns.headers) || {};
+    const n = Math.max(curColCount, 8);
+    const fill = (sel, value) => {
+      sel.innerHTML = '';
+      for (let c = 0; c < n; c++) {
+        const o = document.createElement('option');
+        o.value = c;
+        const h = hs[c] || '';
+        const ex = (src.samples && src.samples[c] && src.samples[c][0]) ? src.samples[c][0] : '';
+        o.textContent = letterOf(c) + (h ? ' · ' + h : '') + (ex ? ' · ' + ex : '');
+        sel.appendChild(o);
+      }
+      sel.value = String(value >= 0 ? value : 0);
+    };
+    const pick = (v, cands, def) => {
+      if (v != null && v >= 0) return v;
+      if (cands && cands.length && cands[0] != null) return cands[0];
+      return def;
+    };
+    fill($('colCode'), pick(cur.codeCol, src.codeCandidates, 0));
+    $('looseChk').checked = !!cur.looseMatch;
+    $('colModal').classList.add('show');
+  }
+
+  function closeColModal() {
+    $('colModal').classList.remove('show');
+  }
+
+  async function saveColModal() {
+    const code = Number($('colCode').value);
+    const src = curDetect || curColumns || {};
+    const ok = await confirmColumns({
+      sheetName: src.sheetName || '',
+      headerRow: src.headerRow == null ? -1 : src.headerRow,
+      dataStartRow: src.dataStartRow == null ? 0 : src.dataStartRow,
+      codeCol: code,
+      looseMatch: $('looseChk').checked
+    });
+    if (ok) closeColModal();
+  }
+
+  /** 表头：默认 3 列；「显示所有列」/ 编辑模式下按 Excel 实际列渲染 */
+  function renderHead() {
+    const th = $('thead');
+    if (!curColumns || !(showAllCols || editMode)) {
+      const code = curColumns ? curColumns.codeName + ' 快递单号' : '快递单号';
+      const st = curColumns && curColumns.statusName ? curColumns.statusName + ' 取件状态' : '取件状态';
+      th.innerHTML = '<tr><th>行</th><th>' + esc(code) + '</th><th>' + esc(st) + '</th></tr>';
+      return;
+    }
+    const n = Math.max(1, curColCount);
+    let html = '<tr>';
+    for (let c = 0; c < n; c++) {
+      const h = headerOf(c);
+      html += '<th>' + esc(letterOf(c)) + (h ? ' ' + esc(h) : '') + '</th>';
+    }
+    th.innerHTML = html + '</tr>';
   }
 
   function renderRows() {
     const tbody = $('tbody');
     tbody.innerHTML = '';
     const q = term.toLowerCase();
-    // 有关键词：F/H 列全部参与搜索（已入库的也搜出来，用绿色标识）；无关键词：按原逻辑隐藏已取件
+    const allCols = (showAllCols || editMode) && !!curColumns;
+    const cols = allCols ? Math.max(1, curColCount) : 0;
+    // 有关键词：按单号列过滤（已取件的也搜出来，用绿色标识）；无关键词：默认隐藏已取件
     const visible = q
-      ? allRows.filter(r => String(r.f || '').toLowerCase().includes(q) || String(r.h || '').toLowerCase().includes(q))
+      ? allRows.filter(r => String(r.f || '').toLowerCase().includes(q))
       : (hideDone ? allRows.filter(r => !r.done) : allRows);
     if (!visible.length) {
       const msg = q
         ? '没有匹配「' + esc(term) + '」的记录'
         : (allRows.length
             ? (showHideDone ? '已全部取件（点右上角「显示已取件」查看）' : '已全部取件')
-            : '暂无数据，请先上传 Excel（F 列填快递单号）');
-      tbody.innerHTML = '<tr><td colspan="4" class="empty">' + msg + '</td></tr>';
+            : '暂无数据，请先上传 Excel（需要一列快递单号）');
+      tbody.innerHTML = '<tr><td colspan="' + (allCols ? cols : 3) + '" class="empty">' + msg +
+        (allRows.length ? '' : '<br><button class="mini" id="emptyUpload" type="button">上传 Excel</button>') +
+        '</td></tr>';
       return;
     }
     visible.forEach(row => {
       const tr = document.createElement('tr');
       if (row.done) tr.className = 'done';
-      if (row.unmatched) tr.className = 'unmatched';
       if (lastRow && row.row === lastRow) tr.className = 'hit';
-      let g;
-      if (row.done) g = '<span class="tag">已取件</span>';
-      else if (row.partial) g = '<span class="tag-part">部分取件 ' + (row.scanned || 0) + '/' + (row.total || 0) + '</span>';
-      else g = esc(row.g) || '—';
-      const fCell = row.unmatched ? '<span class="tag-unmatched">未找到</span>' : (hl(row.f) || '—');
-      let hCell;
+      if (allCols) {
+        let html = '';
+        for (let c = 0; c < cols; c++) {
+          const key = row.row + ':' + c;
+          const edited = pendingEdits.has(key);
+          const v = edited ? pendingEdits.get(key) : cellValue(row.row, c);
+          const cls = 'cell' + (edited ? ' dirty' : '') + (inSel(row.row, c) ? ' sel' : '');
+          const attrs = ' data-row="' + row.row + '" data-col="' + c + '" class="' + cls + '"';
+          if (!editMode && c === curColumns.statusCol) {
+            html += '<td' + attrs + '>' + statusCellHtml(row) + '</td>';
+          } else if (edited) {
+            html += '<td' + attrs + '><div class="cv">' + (esc(v) || '') + '</div></td>';
+          } else if (c === curColumns.codeCol) {
+            html += '<td' + attrs + '><div class="cv">' + (hl(v) || '') + '</div></td>';
+          } else {
+            html += '<td' + attrs + '><div class="cv">' + esc(v) + '</div></td>';
+          }
+        }
+        tr.innerHTML = html;
+        tbody.appendChild(tr);
+        return;
+      }
+      let stCell = '';
       if (row.images && row.images.length) {
-        hCell = '<div class="img-group">' +
+        stCell = '<div class="img-group">' +
           row.images.map(u => `<img class="cell-img" src="${esc(u)}" onclick="openImg('${esc(u)}')">`).join('') +
           '</div>';
-        if (row.h) hCell += '<div class="cell-text">' + hl(row.h) + '</div>';
-      } else {
-        hCell = hl(row.h) || '—';
       }
-      tr.innerHTML = `<td>${row.row}</td><td>${fCell}</td><td>${g}</td><td>${hCell}</td>`;
+      stCell += statusCellHtml(row);
+      const fCell = hl(row.f) || '—';
+      tr.innerHTML = `<td>${row.row}</td><td>${fCell}</td><td>${stCell}</td>`;
       tbody.appendChild(tr);
     });
+  }
+
+  // ===== 编辑模式：取值 / 选区 / 复制粘贴 / 保存 =====
+
+  /** 单元格原值（不含未保存改动） */
+  function cellValue(rowNo, col) {
+    const r = allRows.find(x => x.row === rowNo);
+    if (!r || !r.cells) return '';
+    const v = r.cells[col];
+    return v == null ? '' : String(v);
+  }
+
+  /** 是否在选中区域内 */
+  function inSel(rowNo, col) {
+    if (!editMode || !selRect) return false;
+    const r1 = Math.min(selRect.r1, selRect.r2), r2 = Math.max(selRect.r1, selRect.r2);
+    const c1 = Math.min(selRect.c1, selRect.c2), c2 = Math.max(selRect.c1, selRect.c2);
+    return rowNo >= r1 && rowNo <= r2 && col >= c1 && col <= c2;
+  }
+
+  /** 只刷新选中高亮（不重建 tbody，否则双击的两次点击落在不同元素上会失效） */
+  function paintSel() {
+    document.querySelectorAll('#tbody td.sel').forEach(td => td.classList.remove('sel'));
+    if (!selRect) return;
+    const r1 = Math.min(selRect.r1, selRect.r2), r2 = Math.max(selRect.r1, selRect.r2);
+    const c1 = Math.min(selRect.c1, selRect.c2), c2 = Math.max(selRect.c1, selRect.c2);
+    document.querySelectorAll('#tbody td[data-col]').forEach(td => {
+      const r = Number(td.dataset.row), c = Number(td.dataset.col);
+      if (r >= r1 && r <= r2 && c >= c1 && c <= c2) td.classList.add('sel');
+    });
+  }
+
+  function updateSaveBtn() {
+    const b = $('saveEditsBtn');
+    const n = pendingEdits.size;
+    b.textContent = n ? ('保存 (' + n + ')') : '保存';
+    b.classList.toggle('on', n > 0);
+    b.disabled = n === 0;
+  }
+
+  /** 双击 / 回车进入单元格编辑；Enter 下移、Tab 右移、Esc 取消 */
+  function startEdit(rowNo, col) {
+    const td = document.querySelector('#tbody td[data-row="' + rowNo + '"][data-col="' + col + '"]');
+    if (!td) return;
+    const key = rowNo + ':' + col;
+    const before = cellValue(rowNo, col);
+    const cur = pendingEdits.has(key) ? pendingEdits.get(key) : before;
+    td.innerHTML = '';
+    const multi = /[\r\n]/.test(cur);
+    const inp = document.createElement(multi ? 'textarea' : 'input');
+    if (multi) inp.rows = Math.min(5, cur.split(/\r?\n/).length);
+    inp.className = 'cell-input';
+    inp.value = cur;
+    td.appendChild(inp);
+    inp.focus();
+    // 光标放末尾（Excel 手感）：原内容保留，直接打字是追加；要整格替换自己 Ctrl+A
+    try { inp.setSelectionRange(cur.length, cur.length); } catch (e) { /* ignore */ }
+    let done = false;
+    const commit = (move) => {
+      if (done) return;
+      done = true;
+      const v = inp.value;
+      if (v !== before) {
+        pendingEdits.set(key, v);
+      } else {
+        pendingEdits.delete(key);
+      }
+      focusCell = { row: rowNo, col: col };
+      selRect = { r1: rowNo, c1: col, r2: rowNo, c2: col };
+      renderRows();
+      updateSaveBtn();
+      if (!move) return;
+      const next = move === 'down' ? { row: rowNo + 1, col: col } : { row: rowNo, col: col + 1 };
+      if (document.querySelector('#tbody td[data-row="' + next.row + '"][data-col="' + next.col + '"]')) {
+        focusCell = next;
+        selRect = { r1: next.row, c1: next.col, r2: next.row, c2: next.col };
+        startEdit(next.row, next.col);
+      }
+    };
+    inp.addEventListener('keydown', e => {
+      e.stopPropagation();
+      if (e.key === 'Enter') {
+        if (e.shiftKey && inp.tagName === 'TEXTAREA') return;   // Shift+Enter = 格内换行
+        e.preventDefault();
+        commit('down');
+      } else if (e.key === 'Tab') { e.preventDefault(); commit('right'); }
+      else if (e.key === 'Escape') { e.preventDefault(); done = true; renderRows(); }
+    });
+
+    // 编辑框里粘贴：多格内容（带 Tab/换行）直接按区域铺开导入，单值才当普通文本粘
+    inp.addEventListener('paste', e => {
+      const text = e.clipboardData ? e.clipboardData.getData('text') : '';
+      if (!text) return;
+      const body = text.replace(/\r/g, '').replace(/\n+$/, '');
+      if (body.indexOf('\t') < 0 && body.indexOf('\n') < 0) return;   // 单值：走浏览器默认
+      e.preventDefault();
+      done = true;
+      selRect = { r1: rowNo, c1: col, r2: rowNo, c2: col };
+      focusCell = { row: rowNo, col: col };
+      renderRows();
+      applyPaste(text);
+    });
+    inp.addEventListener('blur', () => commit(null));
+  }
+
+  /** 转义成 TSV 字段（含 Tab/换行/引号时用 " 包起来，Excel 同款规则） */
+  function tsvEscape(v) {
+    const s = v == null ? '' : String(v);
+    return /[\t\n\r"]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+
+  /**
+   * 解析 Excel 复制出来的 TSV。
+   * 单元格内含换行/Tab 时 Excel 会用 " 把整格包起来（内部 " 写成 ""），
+   * 所以不能按 \n 硬切，否则一格会变成多行（看起来就是“两列粘贴后变四列”）。
+   */
+  function parseTsv(text) {
+    const s = String(text).replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+    const rows = [];
+    let row = [], field = '', inQuote = false, quoted = false;
+    const endField = () => {
+      row.push(field);
+      field = '';
+      quoted = false;
+    };
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      if (inQuote) {
+        if (ch === '"') {
+          if (s[i + 1] === '"') {
+            field += '"';
+            i++;
+          } else {
+            inQuote = false;
+          }
+        } else {
+          field += ch;
+        }
+      } else if (ch === '"' && field === '' && !quoted) {
+        inQuote = true;
+        quoted = true;
+      } else if (ch === '\t') {
+        endField();
+      } else if (ch === '\n') {
+        endField();
+        rows.push(row);
+        row = [];
+      } else {
+        field += ch;
+      }
+    }
+    endField();
+    rows.push(row);
+    while (rows.length && rows[rows.length - 1].every(v => v === '')) {
+      rows.pop();
+    }
+    return rows;
+  }
+
+  /** 选中区域 → TSV（可直接粘进 Excel） */
+  function tsvOf(rect) {
+    const r1 = Math.min(rect.r1, rect.r2), r2 = Math.max(rect.r1, rect.r2);
+    const c1 = Math.min(rect.c1, rect.c2), c2 = Math.max(rect.c1, rect.c2);
+    const lines = [];
+    for (let rowNo = r1; rowNo <= r2; rowNo++) {
+      const cells = [];
+      for (let c = c1; c <= c2; c++) {
+        const k = rowNo + ':' + c;
+        cells.push(tsvEscape(pendingEdits.has(k) ? pendingEdits.get(k) : cellValue(rowNo, c)));
+      }
+      lines.push(cells.join('\t'));
+    }
+    return lines.join('\n');
+  }
+
+  /** 粘贴 TSV：从选中区域左上角铺开（从 Excel 复制过来的直接可用） */
+  function applyPaste(text) {
+    if (!selRect && !focusCell) {
+      showToast('先点一个单元格再粘贴', 'warn');
+      return;
+    }
+    const r0 = selRect ? Math.min(selRect.r1, selRect.r2) : focusCell.row;
+    const c0 = selRect ? Math.min(selRect.c1, selRect.c2) : focusCell.col;
+    const grid = parseTsv(text);
+    if (!grid.length) return;
+    let n = 0, maxC = c0;
+    grid.forEach((vals, i) => {
+      vals.forEach((v, j) => {
+        const rowNo = r0 + i, col = c0 + j;
+        const td = document.querySelector('#tbody td[data-row="' + rowNo + '"][data-col="' + col + '"]');
+        if (!td) return;
+        const key = rowNo + ':' + col;
+        if (v !== cellValue(rowNo, col)) pendingEdits.set(key, v);
+        n++;
+        maxC = Math.max(maxC, col);
+      });
+    });
+    if (!n) {
+      showToast('粘贴位置超出表格范围', 'err');
+      return;
+    }
+    selRect = { r1: r0, c1: c0, r2: r0 + grid.length - 1, c2: maxC };
+    renderRows();
+    updateSaveBtn();
+    showToast('已粘贴 ' + n + ' 格，10 秒后自动保存', 'ok');
+  }
+
+  /** 启动 / 停止自动保存（编辑模式：每 10 秒把未保存改动写一次） */
+  function startAutoSave() {
+    stopAutoSave();
+    autoSaveTimer = setInterval(() => {
+      if (!editMode || saving) return;
+      // 正在编辑某个格子：先把这格提交（等同于失焦），否则会一直跳过、也容易丢字
+      const editing = document.querySelector('.cell-input');
+      if (editing) editing.blur();
+      if (!pendingEdits.size) return;
+      saveEdits(true);
+    }, AUTOSAVE_MS);
+  }
+
+  function stopAutoSave() {
+    if (autoSaveTimer) {
+      clearInterval(autoSaveTimer);
+      autoSaveTimer = null;
+    }
+  }
+
+  /** 保存所有未提交的修改；auto=true 为自动保存（不弹成功提示） */
+  async function saveEdits(auto) {
+    if (!pendingEdits.size || saving) return;
+    const list = [...pendingEdits.entries()].map(([k, v]) => {
+      const parts = k.split(':');
+      return { row: Number(parts[0]), col: Number(parts[1]), value: v };
+    });
+    saving = true;
+    if (DEMO.on) {
+      pendingEdits.clear();
+      DEMO.applyEdits(list, auto);
+      updateSaveBtn();
+      saving = false;
+      return;
+    }
+    const btn = $('saveEditsBtn');
+    btn.disabled = true;
+    try {
+      const r = await fetch(API + '/cells', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mtime: fileMtime, cells: list })
+      });
+      const d = await r.json();
+      if (!r.ok || d.ok === false) {
+        showToast(d.message || '保存失败', 'err');
+        btn.disabled = false;
+        return;
+      }
+      pendingEdits.clear();
+      if (!auto) showToast(d.message || '已保存', 'ok');
+      await loadData();
+      updateSaveBtn();
+    } catch (e) {
+      showToast('网络错误（改动还在，可稍后再存）', 'err');
+      btn.disabled = false;
+    } finally {
+      saving = false;
+    }
+  }
+
+  /** 取件状态格（可点击修改）：已取件 / 部分取件 x/y / 未取件 */
+  function statusCellHtml(row) {
+    if (row.done) {
+      return '<span class="tag tag-edit" data-row="' + row.row + '" title="点击修改">已取件</span>';
+    }
+    if (row.partial) {
+      return '<span class="tag-part tag-edit" data-row="' + row.row + '" title="点击修改">部分取件 ' +
+        (row.scanned || 0) + '/' + (row.total || 0) + '</span>';
+    }
+    return '<span class="st-empty tag-edit" data-row="' + row.row + '" title="点击修改">' +
+      (row.g ? esc(row.g) : '未取件') + '</span>';
+  }
+
+  /** 点状态格 → 就地变下拉：已取件 / 未取件（部分取件保留原值） */
+  function openStatusEditor(row, td) {
+    const cur = row.g || '';
+    const part = cur.startsWith('部分取件') ? cur : '';
+    const sel = document.createElement('select');
+    sel.className = 'st-select';
+    const add = (v, t) => {
+      const o = document.createElement('option');
+      o.value = v;
+      o.textContent = t;
+      sel.appendChild(o);
+    };
+    add('已取件', '已取件');
+    add('未取件', '未取件');
+    if (part) add(part, part.replace(/\s*\(.*\)$/, ''));
+    sel.value = row.done ? '已取件' : (part || '未取件');
+    td.innerHTML = '';
+    td.appendChild(sel);
+    sel.focus();
+    let submitted = false;
+    sel.addEventListener('change', () => {
+      submitted = true;
+      saveStatus(row.row, sel.value);
+    });
+    sel.addEventListener('blur', () => {
+      setTimeout(() => { if (!submitted) renderRows(); }, 120);
+    });
+  }
+
+  /** 保存取件状态：改完立即写回 Excel */
+  async function saveStatus(rowNo, value) {
+    if (DEMO.on) {
+      DEMO.setStatus(rowNo, value);
+      return;
+    }
+    try {
+      const r = await fetch(API + '/status', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ row: rowNo, value })
+      });
+      const d = await r.json();
+      if (!r.ok || d.ok === false) {
+        showToast(d.message || '保存失败', 'err');
+        await loadData();
+        return;
+      }
+      showToast(d.message || '已更新', 'ok');
+      await loadData();
+    } catch (e) {
+      showToast('网络错误', 'err');
+      await loadData();
+    }
   }
 
   function openImg(url) {
@@ -359,36 +1097,27 @@
     $('imgModal').classList.add('show');
   }
 
-  let pendingMiss = '';   // 待用户确认「是否记录」的单号
-
   /**
-   * 扫码提交。
-   * recordMiss=false：只探测（命中就入库，未命中只弹窗询问，不写 Excel）
-   * recordMiss=true ：用户确认「记录」后走原来的追加逻辑
+   * 扫码提交：命中单号列 → 自动在它右侧写「取件状态」；未命中只提示，不写文件。
    */
-  async function doScan(recordMiss) {
+  async function doScan() {
     const code = input.value.trim();
     if (!code) return;
+    if (DEMO.on) {
+      DEMO.scan(code);
+      input.value = '';
+      if (!editMode) input.focus();
+      return;
+    }
     try {
       const r = await fetch(API + '/scan', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code, record: recordMiss ? 'true' : 'false' })
+        body: JSON.stringify({ code })
       });
       const d = await r.json();
-      // 未匹配且还没决定要不要记录：弹窗询问，不动输入框/表格
-      if (d && d.needConfirm) {
-        pendingMiss = code;
-        $('missCode').textContent = code;
-        $('missModal').classList.add('show');
-        const lr0 = $('lastResult');
-        lr0.textContent = d.message || ('未找到匹配单号：' + code);
-        lr0.className = 'last-result err';
-        lastRow = null;
-        return;
-      }
-      lastRow = d.ok ? d.row : null;
-      const cls = d.appended ? 'err' : (d.duplicate ? 'warn' : (d.ok ? 'ok' : 'err'));
+      lastRow = d.ok && d.row ? d.row : null;
+      const cls = d.unmatched ? 'err' : (d.duplicate ? 'warn' : (d.ok ? 'ok' : 'err'));
       showToast(d.message || '操作完成', cls);
       const lr = $('lastResult');
       lr.textContent = d.message || '';
@@ -398,32 +1127,151 @@
     } catch (e) {
       showToast('请求失败', 'err');
     }
-    input.focus();
-  }
-
-  /** 弹窗选择：yes=记录（走原来的追加逻辑），no=放弃 */
-  function closeMiss(yes) {
-    $('missModal').classList.remove('show');
-    const code = pendingMiss;
-    pendingMiss = '';
-    if (!yes) {
-      input.value = '';
-      input.focus();
-      return;
-    }
-    if (code) input.value = code;
-    doScan(true);
+    if (!editMode) input.focus();
   }
 
   input.addEventListener('keydown', e => {
-    if (e.key === 'Enter') { e.preventDefault(); doScan(false); }
+    if (e.key === 'Enter') { e.preventDefault(); doScan(); }
   });
-  $('submitBtn').addEventListener('click', () => doScan(false));
+  $('submitBtn').addEventListener('click', () => doScan());
 
   $('toggleDoneBtn').addEventListener('click', () => {
     hideDone = !hideDone;
     $('toggleDoneBtn').textContent = hideDone ? '显示已取件' : '隐藏已取件';
     renderRows();
+  });
+
+  // 显示所有列 / 只看关键列
+  $('showAllColsBtn').addEventListener('click', () => {
+    showAllCols = !showAllCols;
+    $('showAllColsBtn').textContent = showAllCols ? '只看关键列' : '显示所有列';
+    renderHead();
+    renderRows();
+  });
+
+  // ===== 编辑模式（类 Excel）=====
+  const tblWrapEl = document.querySelector('.tbl-wrap');
+  tblWrapEl.tabIndex = 0;
+
+  $('editModeBtn').addEventListener('click', () => {
+    if (!editMode) {
+      if (!curColumns || !allRows.length) {
+        showToast('先上传 Excel 再编辑', 'err');
+        return;
+      }
+      editMode = true;
+      prevShowAll = showAllCols;
+      showAllCols = true;
+      $('editModeBtn').textContent = '退出编辑';
+      $('editModeBtn').classList.add('on');
+      $('showAllColsBtn').style.display = 'none';
+      $('saveEditsBtn').style.display = '';
+      tblWrapEl.classList.add('edit');
+      renderHead();
+      renderRows();
+      updateSaveBtn();
+      startAutoSave();
+      tblWrapEl.focus({ preventScroll: true });
+      showToast('编辑模式：拖动框选多格（或 Shift+点击）、双击改值、Ctrl+C/V 复制粘贴，每 10 秒自动保存', 'ok');
+    } else {
+      if (pendingEdits.size && !confirm('还有 ' + pendingEdits.size + ' 处修改没保存，确定退出？')) return;
+      editMode = false;
+      stopAutoSave();
+      pendingEdits.clear();
+      selRect = null;
+      focusCell = null;
+      showAllCols = prevShowAll;
+      $('editModeBtn').textContent = '编辑';
+      $('editModeBtn').classList.remove('on');
+      $('showAllColsBtn').style.display = '';
+      $('saveEditsBtn').style.display = 'none';
+      tblWrapEl.classList.remove('edit');
+      renderHead();
+      renderRows();
+    }
+  });
+
+  $('saveEditsBtn').addEventListener('click', () => saveEdits(false));
+
+  // 点单元格：选中；Shift+点：扩展；按住拖动：框选多格
+  tblWrapEl.addEventListener('mousedown', e => {
+    if (!editMode) return;
+    const td = e.target.closest('td[data-col]');
+    if (!td || e.target.classList.contains('cell-input')) return;
+    e.preventDefault();
+    const r = Number(td.dataset.row), c = Number(td.dataset.col);
+    if (e.shiftKey && selRect) {
+      selRect.r2 = r;
+      selRect.c2 = c;
+    } else {
+      selRect = { r1: r, c1: c, r2: r, c2: c };
+      dragging = true;
+    }
+    focusCell = { row: r, col: c };
+    tblWrapEl.focus({ preventScroll: true });
+    paintSel();
+  });
+
+  // 拖动时扩展选区
+  tblWrapEl.addEventListener('mousemove', e => {
+    if (!editMode || !dragging || !selRect) return;
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    const td = el && el.closest ? el.closest('td[data-col]') : null;
+    if (!td) return;
+    selRect.r2 = Number(td.dataset.row);
+    selRect.c2 = Number(td.dataset.col);
+    paintSel();
+  });
+
+  document.addEventListener('mouseup', () => { dragging = false; });
+
+  // 双击：进入编辑
+  tblWrapEl.addEventListener('dblclick', e => {
+    if (!editMode) return;
+    const td = e.target.closest('td[data-col]');
+    if (td) startEdit(Number(td.dataset.row), Number(td.dataset.col));
+  });
+
+  // 键盘：回车编辑、Delete 清空、方向键移动
+  tblWrapEl.addEventListener('keydown', e => {
+    if (!editMode || !focusCell || e.target.classList.contains('cell-input')) return;
+    const move = (dr, dc) => {
+      const nr = focusCell.row + dr, nc = focusCell.col + dc;
+      if (!document.querySelector('#tbody td[data-row="' + nr + '"][data-col="' + nc + '"]')) return;
+      focusCell = { row: nr, col: nc };
+      selRect = { r1: nr, c1: nc, r2: nr, c2: nc };
+      paintSel();
+    };
+    if (e.key === 'Enter' || e.key === 'F2') {
+      e.preventDefault();
+      startEdit(focusCell.row, focusCell.col);
+    } else if (e.key === 'Delete' || e.key === 'Backspace') {
+      e.preventDefault();
+      const k = focusCell.row + ':' + focusCell.col;
+      if (cellValue(focusCell.row, focusCell.col) !== '') pendingEdits.set(k, '');
+      renderRows();
+      updateSaveBtn();
+    } else if (e.key === 'ArrowDown') { e.preventDefault(); move(1, 0); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1, 0); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); move(0, -1); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); move(0, 1); }
+  });
+
+  // 复制：选中区域 → TSV（粘到 Excel 直接是格子）
+  tblWrapEl.addEventListener('copy', e => {
+    if (!editMode || !selRect) return;
+    e.preventDefault();
+    e.clipboardData.setData('text/plain', tsvOf(selRect));
+    showToast('已复制，可直接粘贴到 Excel', 'ok');
+  });
+
+  // 粘贴：Excel 复制过来的 TSV → 从选中格铺开
+  tblWrapEl.addEventListener('paste', e => {
+    if (!editMode) return;
+    const text = e.clipboardData.getData('text');
+    if (!text) return;
+    e.preventDefault();
+    applyPaste(text);
   });
 
   // 搜索：只过滤已加载的明细（后端不动）
@@ -438,14 +1286,8 @@
     $('searchInput').focus();
   });
 
-  // 点击空白处重新聚焦输入框，方便扫码枪连续输入（preventScroll 避免页面跳回顶部）
-  // 注意：搜索框内点击不能被抢焦点
-  document.addEventListener('click', e => {
-    if (e.target.closest('#searchBox')) return;
-    if (!e.target.closest('button') && !e.target.closest('input[type=file]')) {
-      input.focus({ preventScroll: true });
-    }
-  });
+  // 不再「点空白处自动聚焦扫码框」：用户点别处时抢焦点很烦（连续点两次也抢不回来就别动）。
+  // 焦点只在：页面打开时、扫码/识图完成时、点「拍照/选图扫码」「实时扫」后，才回到扫码框。
 
   // 回到顶部悬浮按钮
   const backTopBtn = $('backTopBtn');
@@ -456,10 +1298,42 @@
     window.scrollTo({ top: 0, behavior: 'smooth' });
   });
 
+  $('colSettingBtn').addEventListener('click', openColModal);
+  // 点遮罩关闭（点卡片内部不关）
+  $('colModal').addEventListener('click', e => {
+    if (e.target.id === 'colModal') closeColModal();
+  });
+
   $('uploadBtn').addEventListener('click', () => $('fileInput').click());
   $('fileInput').addEventListener('change', async () => {
     const f = $('fileInput').files[0];
+    $('fileInput').value = '';
+    await uploadFile(f);
+    input.focus();
+  });
+  // 空表格里的「上传 Excel」按钮 + 点状态格改状态（空态是动态生成的，用事件委托）
+  $('tbody').addEventListener('click', e => {
+    if (e.target.closest('#emptyUpload')) {
+      $('fileInput').click();
+      return;
+    }
+    const el = e.target.closest('.tag-edit');
+    if (!el) return;
+    const rowNo = Number(el.dataset.row);
+    const row = allRows.find(x => x.row === rowNo);
+    const td = el.closest('td');
+    if (row && td) openStatusEditor(row, td);
+  });
+
+  /** 上传 Excel（选择文件 / 拖拽共用） */
+  async function uploadFile(f) {
     if (!f) return;
+    if (!/\.(xlsx|xls)$/i.test(f.name)) {
+      showToast('只支持 .xlsx / .xls 文件', 'err');
+      return;
+    }
+    showToast('正在上传…');
+    $('uploadBtn').disabled = true;
     const fd = new FormData();
     fd.append('file', f);
     try {
@@ -467,12 +1341,31 @@
       const d = await r.json();
       showToast('已上传：' + (d.file || ''), d.exists ? 'ok' : 'err');
       lastRow = null;
-      await loadData();
+      await loadData();   // 新文件可能列结构不同，后端会重新识别
     } catch (e) {
       showToast('上传失败', 'err');
+    } finally {
+      $('uploadBtn').disabled = false;
     }
-    $('fileInput').value = '';
-    input.focus();
+  }
+
+  // 把 Excel 拖到页面任意位置即可上传
+  const wrapEl = document.querySelector('.wrap');
+  ['dragenter', 'dragover'].forEach(t => document.addEventListener(t, e => {
+    const types = e.dataTransfer && e.dataTransfer.types;
+    if (!types || Array.prototype.indexOf.call(types, 'Files') < 0) return;
+    e.preventDefault();
+    wrapEl.classList.add('drag-over');
+  }));
+  document.addEventListener('dragleave', e => {
+    if (!e.relatedTarget) wrapEl.classList.remove('drag-over');
+  });
+  document.addEventListener('drop', e => {
+    wrapEl.classList.remove('drag-over');
+    const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (!f) return;
+    e.preventDefault();
+    uploadFile(f);
   });
 
   $('downloadBtn').addEventListener('click', () => {
@@ -494,28 +1387,39 @@
   }
 
   // 拍照/选图：交给通用扫码组件（识别全在浏览器本地，不上传图片）
-  $('camBtn').addEventListener('click', () => {
-    Scan.pickImage({
-      onCode: (code) => onCode(code),
-      onError: (msg) => showToast(msg, 'err'),
-      onStatus: (msg) => { if (msg) showToast(msg, 'ok'); }
+  // 注意：scan.js 没加载成功时（如本地双击打开）不能让它把整页脚本搞崩，包一层 try
+  try {
+    $('camBtn').addEventListener('click', () => {
+      Scan.pickImage({
+        onCode: (code) => onCode(code),
+        onError: (msg) => showToast(msg, 'err'),
+        onStatus: (msg) => { if (msg) showToast(msg, 'ok'); }
+      });
     });
-  });
 
-  // 实时扫：统一由通用组件 /scan/scan.js 提供（其他页面同样两行即可复用）
-  $('liveBtn').style.display = '';
-  if (!Scan.capabilities().secure) $('liveBtn').textContent = '🎥 实时扫（不可用）';
+    // 实时扫：统一由通用组件 /scan/scan.js 提供（其他页面同样两行即可复用）
+    $('liveBtn').style.display = '';
+    if (!Scan.capabilities().secure) $('liveBtn').textContent = '🎥 实时扫（不可用）';
 
-  $('liveBtn').addEventListener('click', () => {
-    Scan.open({
-      title: '扫快递条码',
-      onCode: (code) => onCode(code),
-      onError: (msg) => showToast(msg, 'err')
+    $('liveBtn').addEventListener('click', () => {
+      Scan.open({
+        title: '扫快递条码',
+        onCode: (code) => onCode(code),
+        onError: (msg) => showToast(msg, 'err')
+      });
     });
-  });
+  } catch (e) {
+    console.warn('扫码组件不可用（页面其余功能正常）：', e && e.message);
+    $('camBtn').textContent = '📷 扫码组件未加载';
+  }
 
-  loadData();
-  input.focus();
+  // 数据加载：DOM 就绪就拉一次（不依赖后面事件绑定是否全部成功）
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => { loadData(); input.focus(); });
+  } else {
+    loadData();
+    input.focus();
+  }
 </script>
 </body>
 </html>

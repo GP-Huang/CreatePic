@@ -64,6 +64,7 @@
 <body>
 <div id="nav"></div>
 <script src="/lcms/common.js"></script>
+<script src="/common/verify-render.js?v=20261128"></script>
 
 <div class="wrap">
   <div class="card">
@@ -243,14 +244,17 @@ async function verifyLink() {
   openModal('请求中…');
   try {
     const r = await apiGet(API + '/verify-link?url=' + encodeURIComponent(url));
-    openModal(r.ok ? (r.data.body || '') : (r.msg || '请求失败'));
+    if (!r.ok) { openModal(r.msg || '请求失败'); return; }
+    // 返回网页 → 弹窗内 iframe 加载原链接；纯文本 → 纯文本
+    renderVerifyResult(document.getElementById('vmBody'), r.data || {}, url);
+    document.getElementById('verifyModal').classList.add('show');
   } catch (e) {
     openModal('请求失败：' + e.message);
   }
 }
 
 function openModal(text) {
-  document.getElementById('vmBody').textContent = text;
+  renderVerifyText(document.getElementById('vmBody'), text);
   document.getElementById('verifyModal').classList.add('show');
 }
 function closeVerifyModal() {

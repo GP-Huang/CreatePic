@@ -25,8 +25,8 @@ class AccountRepositoryTest {
         SQLiteDataSource ds = new SQLiteDataSource();
         ds.setUrl("jdbc:sqlite:" + tempDir.resolve("test.db").toAbsolutePath());
         JdbcTemplate jdbc = new JdbcTemplate(ds);
-        new LcmsSchema(jdbc).init();
         repo = new AccountRepository(jdbc);
+        new LcmsSchema(jdbc, repo).init();
     }
 
     private Account acc(String douyinNo, String phone, String email, String user) {

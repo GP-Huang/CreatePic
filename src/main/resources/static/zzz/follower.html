@@ -145,6 +145,7 @@
 <div class="wrap">
   <div id="zzz-nav"></div>
   <script src="/zzz/nav.js"></script>
+  <script src="/common/verify-render.js?v=20261128"></script>
 
   <div class="tabs" id="tabs"></div>
 
@@ -220,6 +221,8 @@ let accIdx = 0;
 /** 下单员右侧搜索框：输入值、按下单员缓存的全量订单行、跳转要高亮的单 */
 let searchQuery = '';
 let searchRowsCache = {};
+/** 「该账号其他订单」全量数据缓存：accountId → 订单数组（含已入库/已完结，供单号查重使用） */
+let otherOrdersCache = {};
 let jumpOrderId = null;
 let editing = null;
 /** 上次已弹过「快递单号可能不正确」的单号（同一个值再点一次保存就不再拦） */
@@ -337,6 +340,7 @@ async function loadOrders() {
     const d = await api(F + '/orders?personId=' + encodeURIComponent(personId) + '&tab=' + tab);
     accounts = d.accounts || [];
     searchRowsCache = {};   // 数据变了，搜索结果缓存作废
+    otherOrdersCache = {};  // 同理，「该账号其他订单」缓存也作废
     if (accIdx >= accounts.length) accIdx = Math.max(0, accounts.length - 1);
     render();
   } catch (e) {
@@ -363,7 +367,8 @@ function render() {
     html += orderBlock(o, i);
   });
   // 「该账号其他订单」：本 Tab 未列出的同账号订单，直接列在下面（只读）
-  if (tab === 'track' && a.accountId) {
+  // 三个 Tab（需退款 / 需改地址 / 需要跟踪）统一显示，跟单员处理任一笔时都能看到同账号还有哪些单
+  if (a.accountId) {
     html += '<div id="otherBox"></div>';
   }
 
@@ -392,7 +397,7 @@ function render() {
     b.addEventListener('click', fetchVerifyLink);
   });
 
-  if (tab === 'track' && a.accountId) {
+  if (a.accountId) {
     loadOtherOrders(a, orders.map(o => o.id));
   }
 }
@@ -941,6 +946,61 @@ function postJson(url, body) {
   });
 }
 
+/* ---------- 快递单号重复提醒（只提示，不改任何业务逻辑） ---------- */
+/** 订单所属账号 id（先找当前 Tab，再找搜索缓存） */
+function accountIdOfOrder(orderId) {
+  for (const a of (accounts || [])) {
+    for (const o of (a.orders || [])) if (String(o.id) === String(orderId)) return a.accountId;
+  }
+  for (const rows of Object.values(searchRowsCache || {})) {
+    for (const r of (rows || [])) if (r.order && String(r.order.id) === String(orderId)) return r.accountId;
+  }
+  return null;
+}
+
+/** 内存里已加载的「同账号同号」订单清单（可能不全，最终以后端返回为准） */
+function localSameAccountDups(orderId, no) {
+  const accId = accountIdOfOrder(orderId);
+  if (accId == null) return [];
+  const hits = [];
+  const scan = (o, acc) => {
+    if (!o || String(o.id) === String(orderId)) return;
+    if (String(acc) !== String(accId)) return;
+    if (String(o.expressNo || '').trim() !== no) return;
+    if (!hits.some(x => String(x.id) === String(o.id))) hits.push({ id: o.id, orderNo: o.orderNo });
+  };
+  (accounts || []).forEach(a => (a.orders || []).forEach(o => scan(o, a.accountId)));
+  Object.values(searchRowsCache || {}).forEach(rows => (rows || []).forEach(r => scan(r.order, r.accountId)));
+  // 「该账号其他订单」已拉过全量（含已入库/已完结），命中率最高
+  (otherOrdersCache[accId] || []).forEach(o => scan(o, accId));
+  return hits;
+}
+
+/** 点保存时的即时提示：同账号重号 → 确认（返回 false = 取消提交） */
+function confirmLocalSameAccountDup(orderId, no) {
+  const dup = localSameAccountDups(orderId, no);
+  if (!dup.length) return true;
+  return confirm('本账号另有 ' + dup.length + ' 单使用了同一个快递单号：\n' +
+    dup.map(x => '· ' + x.orderNo).join('\n') +
+    '\n\n如果是同一个包裹装了多件商品，点「确定」继续保存。');
+}
+
+/** 保存后按后端返回提示：同账号黄提示 / 跨账号红色强提醒（数据已保存，不做任何修改） */
+function notifyExpressDup(res) {
+  const data = (res && res.data) || {};
+  const same = data.sameAccount || [];
+  const cross = data.crossAccount || [];
+  if (same.length) {
+    toast('本账号另有 ' + same.length + ' 单使用同一单号', 'warn');
+  }
+  if (cross.length) {
+    const lines = cross.map(x => '· ' + (x.accountNo || ('#' + x.accountId)) + '　订单 ' + x.orderNo).join('\n');
+    toast('⚠ 跨账号重复：该单号属于其他账号', 'err');
+    alert('⚠ 跨账号重复\n\n该快递单号也出现在以下【其他账号】的订单上：\n\n' + lines +
+      '\n\n一个包裹只对应一个账号，请核对是否填错（已保存，未做任何修改）。');
+  }
+}
+
 async function saveEdit() {
   if (!editing) return;
   const { action, order } = editing;
@@ -948,14 +1008,17 @@ async function saveEdit() {
     if (action === 'express') {
       const no = document.getElementById('m_expressNo').value.trim();
       if (!no) { toast('快递单号必填', 'err'); return; }
+      // ① 本地即时查重（只看内存里已加载的单，最终以后端返回为准）
+      if (!confirmLocalSameAccountDup(order.id, no)) return;
       // 仅前端提醒：≥ 18 位先弹一次，确认后再点「保存」才真正提交（不影响任何业务逻辑）
       if (no.length >= 18 && expressWarnedNo !== no) {
         expressWarnedNo = no;
         alert('快递单号可能不正确\n\n如果确认无误，请再次点击「保存」提交。');
         return;
       }
-      await postJson(F + '/express', { orderId: order.id, expressNo: no });
+      const res = await postJson(F + '/express', { orderId: order.id, expressNo: no });
       expressWarnedNo = '';
+      notifyExpressDup(res);
     } else if (action === 'noexpress') {
       const r = document.getElementById('m_reason').value;
       if (!r) { toast('请选择没有快递单号的原因', 'err'); return; }
@@ -983,6 +1046,8 @@ async function saveEdit() {
       if (no === String(order.expressNo || '').replace(/\s+/g, '')) {
         toast('新快递单号与原单号相同', 'err'); return;
       }
+      // ① 本地即时查重（只看内存里已加载的单，最终以后端返回为准）
+      if (!confirmLocalSameAccountDup(order.id, no)) return;
       // 仅前端提醒：≥ 18 位先弹一次，确认后再点「保存」才真正提交（不影响任何业务逻辑）
       if (no.length >= 18 && expressChangeWarnedNo !== no) {
         expressChangeWarnedNo = no;
@@ -990,12 +1055,13 @@ async function saveEdit() {
         return;
       }
       const rz = document.getElementById('m_expressReason');
-      await postJson(F + '/express-change', {
+      const res = await postJson(F + '/express-change', {
         orderId: order.id,
         expressNo: no,
         reason: rz ? rz.value.trim() : ''
       });
       toast('已修改快递单号', 'ok');
+      notifyExpressDup(res);
       expressChangeWarnedNo = '';
       closeEdit();
       await loadSummary();
@@ -1147,6 +1213,7 @@ async function loadOtherOrders(a, shownIds) {
     return;
   }
   box.innerHTML = otherOrdersHtml(list, shownIds);
+  otherOrdersCache[a.accountId] = list;   // 留在内存：填快递单号时可本地判同账号重号
 }
 
 /* ---------- 下单员搜索（账号编号 / 手机号 / 订单号 / 快递单号） ---------- */
@@ -1331,15 +1398,20 @@ async function fetchVerifyLink() {
   try {
     const d = await api(API + '/verify-link?url=' + encodeURIComponent(a.verifyLink));
     if (d && d.ok === false) { showVerify(d.msg || '请求失败'); return; }
-    const body = (d && d.data && d.data.body) || '';
-    showVerify(body || JSON.stringify(d));
+    showVerifyData((d && d.data) || {}, a.verifyLink);
   } catch (e) {
     showVerify('请求失败：' + e.message + '\n可复制链接自行请求');
   }
 }
 
 function showVerify(text) {
-  document.getElementById('verifyBody').textContent = text;
+  renderVerifyText(document.getElementById('verifyBody'), text);
+  document.getElementById('verifyModal').classList.add('show');
+}
+
+/** 返回网页时直接用 iframe 加载原链接 */
+function showVerifyData(data, url) {
+  renderVerifyResult(document.getElementById('verifyBody'), data, url);
   document.getElementById('verifyModal').classList.add('show');
 }
 

@@ -27,6 +27,16 @@
 
 ---
 
+## 0.1 进行中的架构改造（重要，动手前必读）
+
+- **多租户（公司）改造**：方案已定、**代码未开工**（2026-11-26 定稿）。
+  - 目标：**1 用户 = 1 公司 = 1 套 LCMS（`/lcms/*`）+ 1 套快递入库（`/kuaidi/*`）**；**单域名** `lctrade.site`；**共享一个 `app.db` + 每张公司表加 `company` 列**；文件按 `data/company/{slug}/` 分。
+  - 详见 [`多租户改造方案.md`](./多租户改造方案.md)：表分类（全局 2 + dxt 快照 5 + 公司级 18）、唯一索引改造清单、三个安全口子（`/lcms/sql.html`、`lcms_status` 全局可改、`zzz` 公开）、身份映射缺口、定时任务写法、S1~S4 分期、迁移与回滚。
+  - 已确认约束：`lcms_status` **全局不加 company**；`export_column_label` **加 company**；`/{room}/zzz/*` **保持公开**（客户链接）；`/{room}/kuaidi/*` 将废弃 → `/kuaidi/*`。
+  - 前置技术债：当前 `SQLiteDataSource` **无连接池 / 无 WAL / 无 busy_timeout**，改造第一步必须先补。
+
+---
+
 ## 1. 模块地图
 
 | 模块 | 包 | 页面 | 接口前缀 | 手册 |
@@ -47,8 +57,16 @@
 
 1. LCMS 响应统一 `{ok:true,data}` / `{ok:false,msg}`（`Resp`）。
 2. `lcms_order.order_no` **唯一**；`lcms_account.account_no` **唯一**。
-3. `lcms_account.user` = 房间名，**取号时只写一次**。主动搜索使用账号（`/take-number/account/use`）同样是条件写入（仅 `user` 为空时），并清空 `available/原因/截图` 回到待判定；切换时本房间其他**待判定**账号 `user` 置空释放回池（同房间只允许一个当前号）。
-4. `available`：`1`=可用、`0`=不可用、空=待判定。
+   - **账号编号生成规则**：`人员代号 + (该代号全局已用最大序号 + 1)`，实现见 `AccountRepository.maxSeqByCode(code)`。
+     - **必须全局统计，不能按房间（user）统计**：`account_no` 是全局唯一索引，而 `release()` 只清 `user`、**保留编号**，账号会被别的房间重新取走。按 `user` 统计时旧房间「看不见」这个号，会重新算出**已经用过**的编号 → `SQLITE_CONSTRAINT_UNIQUE: lcms_account.account_no` → 编号写不进去。2026-11-30 的 528/530「有 6 单 / 5 单却没编号」就是这个原因（旧号 `maxSeqByUser` 已删除）。
+     - **写入必须带重试**：`TakeNumberService.assignAccountNo` 撞唯一索引时**重新算号重试最多 3 次**，仍失败记 `error`（启动时 `backfillAccountNo` 兜底）。早期写法是 `catch` 后只 `warn` 一句，导致「有订单却没编号」长期无人发现——订单页「账号编号」列回落显示抖音号，看起来像数据被写坏。
+     - **以账号实际 `user` 为准**：`assignAccountNo` 用 `findById(accountId).getUser()` 取房间，**不用**请求里的 `room`（账号可能已被别的房间取走）。
+     - 编号一旦写入不覆盖（`updateAccountNoIfBlank`）；账号换房间后编号会保留原前缀，属已知现象（不影响唯一性，只是显示上「串房间」，如 `C15` 出现在 cxd 房间）。
+3. `lcms_account.user` = 房间名，**取号时只写一次**。主动搜索使用账号（`/take-number/account/use`）同样是条件写入（仅 `user` 为空时），并清空 `available/原因/截图` 回到待判定；切换时本房间其他**待判定**账号 `user` 置空释放回池（同房间只允许一个当前号）。**例外：已录过单的账号（`lcms_order.account_id` 有记录）不释放**——只补 `available='1'` 并保留 `user`，否则跟单页（按 `a.user = 下单员简称` 过滤）会看不到这些订单。
+   - **自动取号（`POST /{room}/api/zzz/take-number/take`）只分配「待判定」账号**：`AccountRepository.takeFirstFree` 的条件是 `user` 为空 **且** `available` 为空/null，按 `id` 升序逐个「带条件 UPDATE」抢占，返回分配到的那条 id；`TakeNumberService.take` 直接用它 `findById`，**不再用 `findCurrent` 兜底**。原因：`available` 已判定（`0` 没券/封存、`1` 可用）的账号被分配后进不了 `findCurrent` 的「待判定」分支，会兜底返回『房间里 id 最大的旧账号』→ 表现为「提示取号成功但页面还是上一个账号」，同时账号被静默消耗。
+   - **取号页 3 个写接口必须带 `accountId` 并校验**（`saveDouyinNo` / `markUnavailable` / `save`，body 里加 `accountId`）：后端 `TakeNumberService.requireAccount(room, accountId)` 要求 `accountId == findCurrent(room).id`，**不一致或缺参直接拒**（「页面已过期（当前账号已变更），请刷新后重试」）。原因：页面停留过久、或在另一个标签页/别人那里换了号，前端会拿旧页面提交 → 把抖音号 / 订单 / 可用性判定写到**另一个账号**上（2026-11-26 C15 错录事故：386 的抖音号被填到 334，3 单错挂）。只读的 `preview` / `current` / `take` / `account/use` 不校验（后两个本身会改变当前账号，前端随后 `load()`）。前端收到该提示会自动 `load()` 刷新。
+   - **暂时封存**（账号管理页列表「封存」按钮，接口 `POST /api/lcms/account/{seal,unseal}?id=`）：封存 = `available='0'` + `unavailable_reason='暂时封存'` + `user='SystemAdmin'`（常量 `AccountRepository.SEALED_USER`）。靠 `user` 非空让账号**自动离开空闲池**（`takeFirstFree`/`searchFree` 只认 user 为空），`backfillAccountNo` 也会因 `available='0'` 跳过。解封 = `available/unavailable_reason/unavailable_image=NULL` + `user=NULL`（回到刚导入的样子，重新进池），可反复。**有编号（取过号）或有订单的账号禁止封存**（`AccountController.seal` 用 `accountNo` 非空 + `hasOrders()` 双重校验）：`user` 一改，跟单页（按 `user=下单员` 过滤）就看不到它的订单。前端：封存行整行 `opacity:.55`、编号前加 🔒、可用性列显示「已封存」；按钮只在「未封存且无编号」时出「封存」，「已封存」时出「解封」。
+4. `available`：`1`=可用、`0`=不可用、空=待判定（**只有空/null 才会被自动取号分配**）。历史数据可能存中文 `是/否/可用/不可用`，写入前一律过 `Account.normAvailable()`（空→null、是→1、否→0）；账号管理页下拉回填用前端 `normAvail()`，否则中文值会让下拉停在「请选择」把 `available` 写坏。
 5. 房间号 `[A-Za-z0-9]{1,32}`；房间不存在 → `404 {"error":"地址不存在: xxx"}`。
 6. 订单号后端校验 `^\d{10,21}$`。
 7. 「已跟单」判定：DXT/FSG `status ∈ {1,4}`；ZDS `bind_status == 2`。**FSG 例外**：退款不改 `status`（仍 1/4），退款后 `flowPoint` 变「退款」、`afterSalesStatus` 非「1」、`totalPayAmount` 归 0 —— `ReportService.fsgFollowing()` 已把前两个信号判为「已退款」（供退款反查置「被退款」）。
@@ -101,6 +119,7 @@
       - `community` 小区地址：`{"name","phone","region","detail","areaMax","buildingMax","floorMax","roomMax","code"}` → `姓名:X 电话:Y 地址:{地区}{详细}{区}{幢}{楼}{号} 暗号`
       - **暗号只输出值**（不加「暗号:」）；数字段 0 = 不生成该段。
     - **老数据兼容**：`addr_codes` 为空 → 按老 3 段解析（第 1 段按 `详细地址:` 切成「随机区 / 详细地址」+ 附近 + 小区 = 4 格）；配置改动**只影响之后新生成的账号**，无「重置地址」入口。
+    - **随机地址个数**：只控制**以后新生成**地址时拼几段（个数 = `enabled=1` 的 `randN` 个数，`AddrSlotRepository.countEnabledRandoms()`）；已生成账号照旧按 `addr_codes` 快照出按钮，**有几个算几个**。保存时个数改小 → `disableRandomsBeyond(N)` 把 `rand(N+1)…` 置 `enabled=0`（**不删行**）；启动种子**仅当表为空**才写默认 7 个按钮（旧的逐条 `INSERT OR IGNORE` 会把删掉的 `rand2/rand3` 用默认 `hz` 规则补回来，造成「3 个随机地址里 2 个其实是杭州」）。配置页发现各 `randN` 规则不一致会在①卡片下红字提示，保存一次即统一。
     - **页面**：取号页 `toAccountMap` 返回 `addrSlots:[{code,label,text}]`（老数据也转成 4 个 slot），`take-number.html` 按数组渲染（`addr-row` 用 `auto-fit` 自动换行）；**标签由后端给，前端不再自己算**。
     - **跟单页「小区地址」**：`GET /{room}/api/zzz/follower/community-address?accountId=` → `FollowerService.communityAddress(accountId)` → `TakeAddressService.communityOf(a)`（按 codes 找 `community`；老数据取第 3 段；部分账号没有该段/未传 id → 回退现随机）。
     - **下单快照**：`lcms_order.order_address` + `lcms_order.addr_codes` 一起写入（`OrderRepository.insert`）；`update()` **不写**这两列；改单备份/还原已纳入 `RebillRepository.ORDER_COLS`。
@@ -161,7 +180,7 @@
 
 > `shop` 表新增列：`offline`（1=已离线，客户页隐藏）、`missCount`（连续未匹配次数，dxt 达 3 次→offline）、`offlineAt`（首次离线时间）。`offline=1` 且过期 >10 天 → 每次刷新后自动删除。
 | 房间开关 | `RoomStore` → `RoomController` → `lcms/roomctrl.html` → `nav.js` | 手册 5.3 / 6.1 |
-| 快递规则 | `KuaidiScanService` → `KuaidiController` → `kuaidi/index.html` | 手册 10 / 14.3 |
+| 快递规则 | `KuaidiColumnConfig`（**只存单号列**，`columns.json`）→ `KuaidiColumnDetector`（表头关键词首个命中 → 页面弹窗确认）→ `KuaidiScanService`（命中时在单号列右侧插入「取件状态」列并写已取件/部分取件；`setStatus` 手动改状态；`setCells` 编辑模式批量写）→ `KuaidiController` → `kuaidi/index.html`（点状态格可改；「编辑」= 类 Excel 单元格编辑 + Ctrl+C/V TSV；`?demo=1` 有演示数据） | 手册 10（10.4 / 10.6 / 10.8） |
 | 通用扫码组件 | `static/scan/scan.js`（`Scan.pickImage({capture:true})` 直开相机 / `Scan.open` / `Scan.decodeFile` / `Scan.capabilities` / `Scan.sound('ok'|'dup'|'err')` 提示音+震动；依赖懒加载 `kuaidi/zbar-wasm.js`、`kuaidi/zxing.js`，`Scan.setLibBase()` 可改目录） | 手册 4.5 / 6.8 / 10.6 |
 | SQL 权限 | `SqlController` + `ctrl_table` | 手册 3.7 / 7.7 |
 | 数据库备份 | `DatabaseBackupScheduler`（`@Scheduled` cron `0 30 * * * *` → `VACUUM INTO` → `app.db.bak-yyyyMMddHHmm`，保留 7 天）+ `SqlController` 手动备份接口 | 速查 0；手册 15.2 / 13.1 |
@@ -178,7 +197,7 @@
 - `lcms_order`: `id, account_id, order_no, status（=lcms_status.id 数字）, follow_system, product, express_no, express_time, express_address, no_express_reason, no_express_time, address_changed, address_change_result, no_change_address_reason, picked_up, express_status, arrived, pickup_code, arrived_remark, arrived_image, arrived_check_time, arrived_time, follower, order_time, payer, pay_amount, rebate_amount, rebate_rate, scan_express_no, is_refunded, address_change_time, refund_requested_at, refund_remark, order_address, addr_codes, scan_image, scan_express_no_time`（`arrived_time` = 跟单员点「已到货」的时刻，库管「到货超 36 小时未取件」计时起点；`refund_requested_at` = 跟单员**人工申请退款**的审计时间；`refund_remark` = 退款备注，确认已退款/无需退款/申请退款时**必填 ≤500 字**；**申请来源不存字段**，由 `resolveRefundFromTab()` 按「回退后会落到哪个 Tab」反推（无快递单号或未填是否改地址 → 需改地址；有单号且已填是否改地址 → 需要跟踪）；`order_address` = 下单地址，取号保存/后台补单时从 `lcms_account.take_address` **复制**；后几列为后加列，老库启动时按 `PRAGMA table_info` 检查后 ALTER 补）
 - `lcms_person`: `id, name, short_name, position, relations, code`
 - `lcms_order_delete` / `order_record_delete`: 改单备份表（原表全字段 + `id` 自增 + `deleted_at`，**无唯一索引**，允许同单多次删除）。⚠️ `RebillRepository.ORDER_COLS` / `RECORD_COLS` 是**写死的列清单**（备份/还原共用）；`lcms_order` 加列时**必须同步**加到这里 + 备份表，否则「撤销改单 / 60 分钟超时自动还原」会把新列丢成 NULL（`addr_codes` 已同步）
-- `lcms_addr_slot`: `id, code（唯一：rand1..randN / fq / fd / nearby / community）, label, sort_no, enabled, kind, rule(JSON), remark, created_at, updated_at`；启动 `INSERT OR IGNORE` 种子（随机地址 3 个 + 飞区 + 飞区详细 + 附近 + 小区），**不覆盖已有配置**；配置只影响之后新生成的账号
+- `lcms_addr_slot`: `id, code（唯一：rand1..randN / fq / fd / nearby / community）, label, sort_no, enabled, kind, rule(JSON), remark, created_at, updated_at`；启动时**仅当表为空**写入默认 7 个按钮（随机地址 3 个 + 飞区 + 飞区详细 + 附近 + 小区），已有配置一律不动；配置只影响之后新生成的账号
 - `lcms_order_express_log`: `id, order_id, event_type, value, follower, created_at`（快递事件流水，跟单/快递动作记一行，用于历史与统计）
 - `lcms_follower_delay`: `id, config_key（启用位置）, config_name（启用说明）, hours（时间间隔·0~8760 整数小时）, created_at（插入时间）, updated_at（更新时间）`；键：`address_first`=4 / `track_first`=24 / `track_retry`=8 / `track_retry_nextday`=24 / `track_retry_48h`=48。启动 `INSERT OR IGNORE` 种子，`FollowerDelayConfig` 读一次；页面 `/lcms/delay.html` 可改，**改完重启生效**
 - `lcms_miss_express`: `id, express_no（唯一）, product_name, image（留证图文件名，可空）, created_at, updated_at`（漏录快递：库管扫到未匹配单号先记产品；`MissExpressScheduler` 按 `lcms_follower_delay.miss_match`（默认1h，下限1h）调 `WarehouseService.matchMissExpress()`，匹配上就**真正入库**（与人工扫码一致：写订单 `scan_express_no`/`scan_image`/`picked_up` + 记流水），并回填 `updated_at`；另有 `MissExpressReconcileScheduler` **固定 12 小时**对账：真人已扫码入库的漏单也标记已匹配，订单 `scan_image` 为空时共用漏单图；管理页 `/lcms/miss.html`，删除记录按引用情况顺带删图）
@@ -232,12 +251,12 @@ GET|POST|DELETE /{room}/api/zzz/files[...]
 GET  /{room}/api/zzz/{shops|address|file-enabled}
 GET  /{room}/api/zzz/take-number-enabled   (= showTakeNumber && 该房间人员 position='下单员'；所有 take-number 业务接口在 guard 里同判定，未满足返 {ok:false,msg:"取号页面未开启"})
 POST /{room}/api/zzz/address/use
-POST /{room}/api/zzz/take-number/{take|unavailable|preview|save|upload}
+POST /{room}/api/zzz/take-number/{take|unavailable|preview|save|upload}   (unavailable/save 的 body 必带 accountId)
 GET  /{room}/api/zzz/take-number/account/search?keyword=   (空闲账号模糊搜索，关键字 ≥6 位，最多 20 条)
 POST /{room}/api/zzz/take-number/account/use               (使用指定空闲账号；body {id})
-POST /{room}/api/zzz/take-number/douyin-no                 (补录抖音号，立即写库；body {douyinNo}，>6 位)
+POST /{room}/api/zzz/take-number/douyin-no                 (补录抖音号，立即写库；body {accountId, douyinNo}，>6 位)
 GET  /{room}/api/zzz/take-number/{current|images/{name}}
-GET  /{room}/api/zzz/verify-link?url=
+GET  /{room}/api/zzz/verify-link?url=          (返 {status,isHtml,body}；弹窗渲染统一走 static/common/verify-render.js)
 GET  /{room}/api/zzz/wc-enabled        (最外层恒 false)
 GET  /{room}/api/zzz/wc/current
 POST /{room}/api/zzz/wc/{take|save}
@@ -285,6 +304,7 @@ GET  /{room}/api/zzz/shops
   - `available`：空 → `0`（不可用完成）或 `1`（可用并保存）。
   - 前端两步 + 弹窗：`edit` 录入 →（点保存，只走 `/preview` 预查，**不写库**）→ `review` 核对（账号信息 + 订单，无是否可用/下单员/付款人）→ 点「下一步」弹窗「是否提交？」→ 选「是」才 `POST /save` → `saved` 已保存页（账号编号 + 「再取一个号」）；选「否」留在核对页不提交。
 - **WC phase**：同取号 `none → pending → done`；**无报单/预览/截图**环节；`available=0` 原因必填，`available=1` 写 `account_no`；保存后「下一步」确认，再点「取号」。
+- **账号编号 `account_no`**：`人员代号(lcms_person.code)` + (**该房间已用最大序号 + 1**)，用 `MAX` 不用 `COUNT`（计数会因不可用/删除回退 → 撞唯一索引 `idx_lcms_account_account_no`）。预览与落库同一公式（`TakeNumberService.nextAccountNo()`，取号页 pending 时展示的就是这个值）；写入一律 `AccountRepository.updateAccountNoIfBlank()`（**只在为空时写**，幂等，重存/编辑不改已有编号）；`release()` 释放账号时清空编号；`LcmsSchema.backfillAccountNo()` **启动时回填一次**（只补「user 非空、编号为空、且（available<>'0' 或 已有订单）」）。**历史坑**：以前只在 `save()` 的 `if (!reSave)` 分支写编号 → 导入/手工新增/订单页直接建的账号永远没编号，订单页「关联账号」列就退化成显示抖音号。
 - **订单**：`已跟单` / `直下商品` / `商城下单` / `被退款`（状态字典可增删；`商城下单` 由取号跟单失败时选择）。
 - **快递**：`未取件` → `部分取件`（一票多件扫到部分）→ `已取件`。
 
@@ -298,6 +318,15 @@ GET  /{room}/api/zzz/shops
 - **TD-05** `ReportService.report` 每单串行查 3 平台；平台支持 ≤50 批量。
 - **TD-08** 多个单例 `synchronized`；跨房间互相阻塞，宜改按 room 锁。
 - **TD-09** `verify-link` 转发任意 http(s)，有 SSRF 风险。
+
+### 验证码弹窗渲染（`static/common/verify-render.js`，5 个页面共用）
+
+- `isHtml=true` → **`iframe src = 原链接`**（绝不用 `srcdoc`：脚本不执行、相对请求打到本站）。
+- `sandbox = allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-storage-access-by-user-activation`（`allow-same-origin` 必需，否则站点脚本/localStorage 失效）。
+- **提示文字 + 「在新窗口打开」按钮固定在 iframe 上方（弹窗顶部）**，避免弹窗内滚动后看不到。
+- **4 秒未触发 `load`** → 自动 `window.open` 新窗口打开；新窗口被拦截 → 提示变红字 + 按钮变红底「手动打开验证码页」；弹窗已关闭则不自动开。
+- `isHtml=false` → 纯文本 `pre-wrap` 显示。
+- ⚠ 5 个引用页的 `<script src="/common/verify-render.js?v=YYYYMMDD">` **带版本号**；改这个 JS 后要把版本号一起改掉，否则浏览器用缓存的旧版（表现为"改了没生效"）。
 - **TD-10** `SqlController` 不拦 INSERT/CREATE，仅拦 UPDATE/DELETE/危险 DDL。
 - **TD-14** `account_no` 并发保存可能撞唯一索引。
 

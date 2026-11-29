@@ -115,57 +115,69 @@ public class KuaidiController {
 
     private Map<String, Object> dataFor(Path xlsx, Path nameFile, String room) throws Exception {
         String apiBase = room == null ? "/api/kuaidi" : "/" + room + "/api/kuaidi";
+        Path dir = xlsx == null ? null : xlsx.getParent();
+        KuaidiColumnConfig saved = KuaidiColumnConfig.load(dir);
+        KuaidiColumnConfig cfg = saved;
+        Map<String, Object> detectMap = null;
+        Map<String, String> headers = null;
+
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("file", currentFileName(xlsx, nameFile));
         m.put("exists", Files.exists(xlsx));
         m.put("showHideDone", room == null || roomStore.showHideDone(room));
         List<Map<String, Object>> rows = new ArrayList<>();
         int total = 0, done = 0;
+        int maxCol = 0;
+        int cStatus = -1;   // 取件状态列（单号列右侧，表头为「取件状态/状态」时才算）
         if (Files.exists(xlsx)) {
             try (InputStream in = Files.newInputStream(xlsx);
                  Workbook wb = WorkbookFactory.create(in)) {
                 Sheet sheet = wb.getSheetAt(0);
+                if (cfg == null) {
+                    // 还没确认过列：先识别一份临时配置，并把结果带给前端弹确认卡
+                    KuaidiColumnDetector.Result d = KuaidiColumnDetector.detect(sheet);
+                    detectMap = d.toMap();
+                    cfg = d.codeCol >= 0 ? KuaidiColumnConfig.fromDetect(d) : KuaidiColumnConfig.legacy();
+                }
+                final int cCode = cfg.codeCol;
+                cStatus = statusColOf(sheet, cfg);
                 Map<Integer, List<Integer>> rowImgs = pictureRows(sheet);
                 for (int r = sheet.getFirstRowNum(); r <= sheet.getLastRowNum(); r++) {
                     Row row = sheet.getRow(r);
                     if (row == null) {
                         continue;
                     }
-                    String f = cellString(row.getCell(COL_F));
-                    String h = cellString(row.getCell(COL_H));
-                    if (f.isEmpty() && h.isEmpty()) {
+                    maxCol = Math.max(maxCol, row.getLastCellNum());
+                    String f = cellString(row.getCell(cCode));
+                    if (f.isEmpty()) {
                         continue;
                     }
-                    if (isHeaderRow(row)) {
+                    if (isHeaderRow(row, cCode)) {
                         continue;
                     }
-                    String g = cellString(row.getCell(COL_G));
-                    boolean unmatched = f.isEmpty();
-                    // 一票多件：按 F 列单号个数统计件数，按 H 列已扫到的单号统计已入库件数
-                    int rowTotal = unmatched ? 0 : splitCodes(f).size();
-                    int rowScanned = 0;
-                    if (rowTotal > 0) {
-                        List<String> hList = splitCodes(h);
-                        for (String fc : splitCodes(f)) {
-                            if (hList.contains(fc)) {
-                                rowScanned++;
-                            }
-                        }
-                        total += rowTotal;
-                        done += rowScanned;
-                    }
-                    boolean isDone = g.contains("已取件");
-                    boolean isPartial = g.contains("部分取件");
+                    // 状态列是扫码时才插入的，没有就是未取件
+                    String g = cStatus >= 0 ? cellString(row.getCell(cStatus)) : "";
+                    int rowTotal = splitCodes(f).size();
+                    boolean isDone = g.startsWith("已取件") || g.contains("已入库");
+                    boolean isPartial = g.startsWith("部分取件");
+                    int rowScanned = isDone ? rowTotal : scannedOf(g);
+                    total += rowTotal;
+                    done += isDone ? rowTotal : rowScanned;
                     Map<String, Object> rm = new LinkedHashMap<>();
                     rm.put("row", r + 1);
                     rm.put("f", f);
                     rm.put("g", g);
-                    rm.put("h", h);
                     rm.put("done", isDone);
                     rm.put("partial", isPartial);
-                    rm.put("unmatched", unmatched);
                     rm.put("scanned", rowScanned);
                     rm.put("total", rowTotal);
+                    // 整行所有列的值（前端「显示所有列」用）
+                    List<String> cells = new ArrayList<>();
+                    int cellCount = Math.max(0, (int) row.getLastCellNum());
+                    for (int c = 0; c < cellCount; c++) {
+                        cells.add(cellString(row.getCell(c)));
+                    }
+                    rm.put("cells", cells);
                     List<Integer> idxs = rowImgs.get(r);
                     if (idxs != null && !idxs.isEmpty()) {
                         List<String> urls = new ArrayList<>();
@@ -176,18 +188,139 @@ public class KuaidiController {
                     }
                     rows.add(rm);
                 }
+                // 表头文字（前端「⚙ 列」下拉显示「F · 快递单号」，列已确认时也能显示）
+                if (cfg.headerRow >= 0 && cfg.headerRow <= sheet.getLastRowNum()) {
+                    Row hr = sheet.getRow(cfg.headerRow);
+                    Map<String, String> hs = new LinkedHashMap<>();
+                    for (int c = 0; c < maxCol; c++) {
+                        String hv = cellString(hr == null ? null : hr.getCell(c)).trim();
+                        if (!hv.isEmpty()) {
+                            hs.put(String.valueOf(c), hv);
+                        }
+                    }
+                    headers = hs;
+                }
+                // 当前表头读不到（如 headerRow = -1）时，用确认时存下的快照
+                if ((headers == null || headers.isEmpty()) && cfg.headers != null && !cfg.headers.isEmpty()) {
+                    headers = cfg.headers;
+                }
             }
         }
         m.put("total", total);
         m.put("done", done);
         m.put("rows", rows);
+        m.put("colCount", maxCol);
+        m.put("mtime", Files.exists(xlsx) ? Files.getLastModifiedTime(xlsx).toMillis() : 0);
+        m.put("headers", headers);
+        m.put("columns", columnsMap(cfg, cStatus));
+        if (detectMap != null) {
+            m.put("detect", detectMap);
+        }
         return m;
+    }
+
+    /** 当前生效的列（前端表头 / 设置卡用） */
+    private static Map<String, Object> columnsMap(KuaidiColumnConfig c, int statusCol) {
+        KuaidiColumnConfig v = c == null ? KuaidiColumnConfig.legacy() : c;
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("sheetName", v.sheetName);
+        m.put("headerRow", v.headerRow);
+        m.put("dataStartRow", v.dataStartRow);
+        m.put("codeCol", v.codeCol);
+        m.put("codeName", KuaidiScanService.colName(v.codeCol));
+        m.put("statusCol", statusCol);
+        m.put("statusName", statusCol >= 0 ? KuaidiScanService.colName(statusCol) : "");
+        Map<String, String> hd = v.headers == null ? new LinkedHashMap<>() : v.headers;
+        m.put("headers", hd);
+        m.put("confirmed", v.confirmed);
+        m.put("looseMatch", v.looseMatch);
+        return m;
+    }
+
+    /** 状态列 = 单号列右侧、表头为「取件状态 / 状态」的那一列（扫码时才会插入）；没有则 -1 */
+    private static int statusColOf(Sheet sheet, KuaidiColumnConfig cfg) {
+        int cand = cfg.codeCol + 1;
+        if (cfg.headerRow < 0) {
+            return cand;   // 没有表头（老表）：默认单号列右侧就是状态列
+        }
+        Row hr = sheet.getRow(cfg.headerRow);
+        String h = cellString(hr == null ? null : hr.getCell(cand)).trim();
+        return (h.contains(KuaidiScanService.STATUS_HEADER) || h.equals("状态")) ? cand : -1;
+    }
+
+    /** 从「部分取件 1/2」里取已扫数；取不到返回 0 */
+    private static int scannedOf(String g) {
+        if (g == null || g.isEmpty()) {
+            return 0;
+        }
+        java.util.regex.Matcher mt = java.util.regex.Pattern.compile("部分取件\\s*(\\d+)").matcher(g);
+        if (mt.find()) {
+            try {
+                return Integer.parseInt(mt.group(1));
+            } catch (NumberFormatException ignore) {
+                return 0;
+            }
+        }
+        return 0;
+    }
+
+    /** 列确认：识别结果让用户核对后落盘（每个房间一次，之后不再问） */
+    @PostMapping("/{room}/api/kuaidi/columns/confirm")
+    public synchronized Object roomConfirmColumns(@PathVariable String room,
+                                                 @RequestBody(required = false) Map<String, Object> body) throws Exception {
+        if (!roomStore.exists(room)) {
+            return RoomStore.notFound(room);
+        }
+        KuaidiColumnConfig cfg = new KuaidiColumnConfig();
+        cfg.sheetName = str(body, "sheetName");
+        cfg.headerRow = intOf(body, "headerRow", -1);
+        cfg.dataStartRow = intOf(body, "dataStartRow", cfg.headerRow + 1);
+        cfg.codeCol = intOf(body, "codeCol", -1);
+        cfg.looseMatch = "true".equalsIgnoreCase(str(body, "looseMatch"));
+        cfg.confirmed = true;
+        if (!cfg.valid()) {
+            throw new IllegalArgumentException("请指定哪一列是快递单号列");
+        }
+        cfg.headers = readHeaderText(roomStore.kuaidiDir(room), cfg.headerRow);
+        cfg.save(roomStore.kuaidiDir(room));
+        log.info("{}列配置已确认：单号={} 宽松匹配={}", r(room),
+                KuaidiScanService.colName(cfg.codeCol), cfg.looseMatch);
+        return dataFor(currentXlsx(roomStore.kuaidiDir(room)), roomNameFile(room), room);
+    }
+
+    /** 读表头那一行的文字（列索引 → 列名），存进 columns.json 供弹窗显示 */
+    private Map<String, String> readHeaderText(Path dir, int headerRow) {
+        Map<String, String> hs = new LinkedHashMap<>();
+        if (dir == null || headerRow < 0) {
+            return hs;
+        }
+        Path xlsx = currentXlsx(dir);
+        if (xlsx == null || !Files.exists(xlsx)) {
+            return hs;
+        }
+        try (InputStream in = Files.newInputStream(xlsx);
+             Workbook wb = WorkbookFactory.create(in)) {
+            Row hr = wb.getSheetAt(0).getRow(headerRow);
+            if (hr == null) {
+                return hs;
+            }
+            for (int c = 0; c < Math.max(0, (int) hr.getLastCellNum()); c++) {
+                String v = cellString(hr.getCell(c)).trim();
+                if (!v.isEmpty()) {
+                    hs.put(String.valueOf(c), v);
+                }
+            }
+        } catch (Exception e) {
+            log.warn("读表头失败：{}", e.getMessage());
+        }
+        return hs;
     }
 
     /** 老：扫码入库 */
     @PostMapping("/api/kuaidi/scan")
     public synchronized Map<String, Object> scan(@RequestBody Map<String, String> body) throws Exception {
-        return scanService.scan(currentXlsx(dataDir), body, null);
+        Path xlsx = currentXlsx(dataDir);
+        return scanService.scan(xlsx, body, null, configFor(dataDir, xlsx));
     }
 
     /** 房间：扫码入库 */
@@ -197,7 +330,117 @@ public class KuaidiController {
         if (!roomStore.exists(room)) {
             return RoomStore.notFound(room);
         }
-        return scanService.scan(currentXlsx(roomStore.kuaidiDir(room)), body, room);
+        Path dir = roomStore.kuaidiDir(room);
+        Path xlsx = currentXlsx(dir);
+        return scanService.scan(xlsx, body, room, configFor(dir, xlsx));
+    }
+
+    /** 房间：批量写单元格（编辑模式保存） */
+    @SuppressWarnings("unchecked")
+    @PostMapping("/{room}/api/kuaidi/cells")
+    public synchronized Object roomSaveCells(@PathVariable String room,
+                                            @RequestBody(required = false) Map<String, Object> body) throws Exception {
+        if (!roomStore.exists(room)) {
+            return RoomStore.notFound(room);
+        }
+        Path xlsx = currentXlsx(roomStore.kuaidiDir(room));
+        Object conflict = conflictCheck(xlsx, body);
+        if (conflict != null) {
+            return conflict;
+        }
+        List<Map<String, Object>> cells = body == null ? null : (List<Map<String, Object>>) body.get("cells");
+        return scanService.setCells(xlsx, room, cells);
+    }
+
+    /** 老：批量写单元格 */
+    @SuppressWarnings("unchecked")
+    @PostMapping("/api/kuaidi/cells")
+    public synchronized Map<String, Object> saveCells(@RequestBody(required = false) Map<String, Object> body) throws Exception {
+        Path xlsx = currentXlsx(dataDir);
+        Object conflict = conflictCheck(xlsx, body);
+        if (conflict != null) {
+            return (Map<String, Object>) conflict;
+        }
+        List<Map<String, Object>> cells = body == null ? null : (List<Map<String, Object>>) body.get("cells");
+        return scanService.setCells(xlsx, null, cells);
+    }
+
+    /** 保存前校验文件修改时间：对不上说明别人改了，不能覆盖 */
+    private static Object conflictCheck(Path xlsx, Map<String, Object> body) throws Exception {
+        if (xlsx == null || !Files.exists(xlsx) || body == null) {
+            return null;
+        }
+        long client = Math.round(Double.parseDouble(String.valueOf(body.getOrDefault("mtime", 0))));
+        if (client <= 0) {
+            return null;
+        }
+        long now = Files.getLastModifiedTime(xlsx).toMillis();
+        if (now == client) {
+            return null;
+        }
+        Map<String, Object> err = new LinkedHashMap<>();
+        err.put("ok", false);
+        err.put("conflict", true);
+        err.put("message", "文件刚被其他人/其他页面改过，请刷新后再改（避免覆盖别人的修改）");
+        return err;
+    }
+
+    /** 房间：手动改取件状态（点页面状态格 → 选 已取件 / 未取件） */
+    @PostMapping("/{room}/api/kuaidi/status")
+    public synchronized Object roomSetStatus(@PathVariable String room,
+                                            @RequestBody(required = false) Map<String, Object> body) throws Exception {
+        if (!roomStore.exists(room)) {
+            return RoomStore.notFound(room);
+        }
+        Path dir = roomStore.kuaidiDir(room);
+        Path xlsx = currentXlsx(dir);
+        return scanService.setStatus(xlsx, room, intOf(body, "row", -1), str(body, "value"),
+                configFor(dir, xlsx));
+    }
+
+    /** 老：手动改取件状态 */
+    @PostMapping("/api/kuaidi/status")
+    public synchronized Map<String, Object> setStatus(@RequestBody(required = false) Map<String, Object> body) throws Exception {
+        Path xlsx = currentXlsx(dataDir);
+        return scanService.setStatus(xlsx, null, intOf(body, "row", -1), str(body, "value"),
+                configFor(dataDir, xlsx));
+    }
+
+    /** 已确认过就用配置；否则临时识别（保证上传后立即能扫，不用等用户确认） */
+    private KuaidiColumnConfig configFor(Path dir, Path xlsx) {
+        KuaidiColumnConfig cfg = KuaidiColumnConfig.load(dir);
+        if (cfg != null) {
+            return cfg;
+        }
+        if (xlsx == null || !Files.exists(xlsx)) {
+            return KuaidiColumnConfig.legacy();
+        }
+        try (InputStream in = Files.newInputStream(xlsx);
+             Workbook wb = WorkbookFactory.create(in)) {
+            KuaidiColumnDetector.Result d = KuaidiColumnDetector.detect(wb.getSheetAt(0));
+            return d.codeCol >= 0
+                    ? KuaidiColumnConfig.fromDetect(d) : KuaidiColumnConfig.legacy();
+        } catch (Exception e) {
+            log.warn("识别列失败，退回老表 F/G/H：{}", e.getMessage());
+            return KuaidiColumnConfig.legacy();
+        }
+    }
+
+    private static String str(Map<String, Object> body, String key) {
+        Object v = body == null ? null : body.get(key);
+        return v == null ? "" : v.toString().trim();
+    }
+
+    private static int intOf(Map<String, Object> body, String key, int def) {
+        Object v = body == null ? null : body.get(key);
+        if (v == null) {
+            return def;
+        }
+        try {
+            return Integer.parseInt(v.toString().trim());
+        } catch (NumberFormatException e) {
+            return def;
+        }
     }
 
     /** 老：上传 Excel */
@@ -415,9 +658,9 @@ public class KuaidiController {
         return room == null ? "" : "[房间 " + room + "] ";
     }
 
-    /** 表头行判断：F 列为中文说明文字且不含数字（如「快递单号」）时视为表头，不计入统计 */
-    private boolean isHeaderRow(Row row) {
-        String f = cellString(row.getCell(COL_F));
+    /** 表头行判断：单号列为中文说明文字且不含数字（如「快递单号」）时视为表头，不计入统计 */
+    private boolean isHeaderRow(Row row, int codeCol) {
+        String f = cellString(row.getCell(codeCol));
         if (f.isEmpty()) {
             return false;
         }

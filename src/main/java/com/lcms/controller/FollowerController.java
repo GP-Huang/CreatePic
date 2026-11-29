@@ -134,8 +134,7 @@ public class FollowerController {
         if (!service.enabled(room)) {
             throw new IllegalArgumentException("跟单员页面未开启");
         }
-        service.saveExpress(room, toLong(body.get("orderId")), str(body.get("expressNo")), str(body.get("expressAddress")));
-        return ok();
+        return ok(service.saveExpress(room, toLong(body.get("orderId")), str(body.get("expressNo")), str(body.get("expressAddress"))));
     }
 
     /** Tab② 第 1 步（替代）：没有快递单号 → 填写原因，当日流程结束 */
@@ -175,8 +174,7 @@ public class FollowerController {
         if (!service.enabled(room)) {
             throw new IllegalArgumentException("跟单员页面未开启");
         }
-        service.changeExpressNo(room, toLong(body.get("orderId")), str(body.get("expressNo")), str(body.get("reason")));
-        return ok();
+        return ok(service.changeExpressNo(room, toLong(body.get("orderId")), str(body.get("expressNo")), str(body.get("reason"))));
     }
 
     /** Tab③：历史快递单号（改单号记录，新的在前） */
@@ -208,6 +206,13 @@ public class FollowerController {
     private static Map<String, Object> ok() {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("ok", true);
+        return m;
+    }
+
+    /** 带数据的成功响应（前端用于同号重复提醒等提示，不影响业务） */
+    private static Map<String, Object> ok(Object data) {
+        Map<String, Object> m = ok();
+        m.put("data", data);
         return m;
     }
 

@@ -173,7 +173,7 @@ public class AccountImportService {
         a.setLoginMethod(v(fmt, row, cols, "loginMethod"));
         a.setUser(v(fmt, row, cols, "user"));
         a.setTeenPassword(v(fmt, row, cols, "teenPassword"));
-        a.setAvailable(v(fmt, row, cols, "available"));
+        a.setAvailable(Account.normAvailable(v(fmt, row, cols, "available")));   // 是/否 → 1/0
         a.setUnavailableReason(v(fmt, row, cols, "unavailableReason"));
         a.setUnavailableImage(v(fmt, row, cols, "unavailableImage"));
         a.setAccountSource(v(fmt, row, cols, "accountSource"));

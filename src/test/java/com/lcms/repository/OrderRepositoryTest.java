@@ -29,7 +29,7 @@ class OrderRepositoryTest {
         SQLiteDataSource ds = new SQLiteDataSource();
         ds.setUrl("jdbc:sqlite:" + tempDir.resolve("test.db").toAbsolutePath());
         JdbcTemplate jdbc = new JdbcTemplate(ds);
-        new LcmsSchema(jdbc).init();
+        new LcmsSchema(jdbc, new AccountRepository(jdbc)).init();
         repo = new OrderRepository(jdbc);
         statusRepo = new StatusRepository(jdbc);
     }

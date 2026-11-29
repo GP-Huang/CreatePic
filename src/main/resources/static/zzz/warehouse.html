@@ -94,6 +94,7 @@
 <div class="wrap">
   <div id="zzz-nav"></div>
   <script src="/zzz/nav.js"></script>
+  <script src="/common/verify-render.js?v=20261128"></script>
 
   <div class="tabs" id="tabs"></div>
 
@@ -680,9 +681,9 @@ async function acctVerify() {
   try {
     const r = await fetch(API + '/verify-link?url=' + encodeURIComponent(acctCur.verifyLink));
     const d = await r.json();
-    // 接口统一返回 {ok, data:{status, body}}；失败时是 {ok:false, msg}
-    const body = (d.data && d.data.body) || d.body || '';
-    pre.textContent = d.ok === false ? (d.msg || '请求失败') : (body || JSON.stringify(d));
+    // 接口统一返回 {ok, data:{status, isHtml, body}}；失败时是 {ok:false, msg}
+    if (d.ok === false) renderVerifyText(pre, d.msg || '请求失败');
+    else renderVerifyResult(pre, d.data || {}, acctCur.verifyLink);
   } catch (e) {
     pre.textContent = '请求失败：' + e.message + '\n可复制链接自行请求';
   }

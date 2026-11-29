@@ -116,12 +116,33 @@ public class AccountRepository {
         return any.isEmpty() ? null : any.get(0);
     }
 
-    /** 原子取号：选 id 最小且 user 为空的账号，写入 user */
-    public int takeFirstFree(String user, String now) {
-        return jdbc.update(
-                "UPDATE lcms_account SET user = ?, mod_date = ? WHERE id = (" +
-                        "SELECT id FROM lcms_account WHERE user IS NULL OR TRIM(user) = '' ORDER BY id LIMIT 1)",
-                user, now);
+    /**
+     * 原子取号：选 id 最小、user 为空**且未判定可用性**的账号，写入 user。
+     *
+     * <p><b>必须排除 available 已判定的账号</b>（'0' 不可用 / '1' 可用 / 历史中文值）：
+     * 否则会把「没券 / 暂时封存」的账号分配给房间；而且这种账号进不了
+     * {@code findCurrent} 的「待判定」分支，取号页会一直停在上一个已完成的账号上
+     * （表现为「提示取号成功但页面没变」），同时账号被静默消耗。</p>
+     *
+     * @return 本次分配到的账号 id；{@code null} 表示没有可用账号
+     */
+    public Long takeFirstFree(String user, String now) {
+        // 候选按 id 升序，逐个「带条件 UPDATE」抢占（并发下同一条只有一个能抢到）
+        List<Long> cands = jdbc.queryForList(
+                "SELECT id FROM lcms_account " +
+                        "WHERE (user IS NULL OR TRIM(user) = '') " +
+                        "  AND (available IS NULL OR TRIM(available) = '') " +
+                        "ORDER BY id LIMIT 10", Long.class);
+        for (Long id : cands) {
+            int n = jdbc.update(
+                    "UPDATE lcms_account SET user = ?, mod_date = ? " +
+                            "WHERE id = ? AND (user IS NULL OR TRIM(user) = '')",
+                    user, now, id);
+            if (n > 0) {
+                return id;
+            }
+        }
+        return null;
     }
 
     /** 用户主动搜索：模糊匹配空闲账号（user 为空）的抖音号 / 手机号 / 邮箱号，最多 20 条 */
@@ -163,6 +184,39 @@ public class AccountRepository {
                 available, unavailableReason, unavailableImage, LocalDateTime.now().format(FMT), id);
     }
 
+    /** 封存后的「使用人」占位值：不是真实房间，取号/搜索靠 user 为空筛选，天然把封存号排除在外 */
+    public static final String SEALED_USER = "SystemAdmin";
+    /** 封存原因文案（列表按它显示 🔒） */
+    public static final String SEALED_REASON = "暂时封存";
+
+    /**
+     * 暂时封存：{@code available='0'} + 原因「暂时封存」+ {@code user='SystemAdmin'}。
+     *
+     * <p>{@code user} 非空后账号自动离开空闲池（{@code takeFirstFree} / {@code searchFree} 只认 user 为空），
+     * 且 {@code backfillAccountNo} 因 available=0 也会跳过它。</p>
+     */
+    public int seal(Long id) {
+        return jdbc.update("UPDATE lcms_account SET available='0', unavailable_reason=?, user=?, mod_date=? WHERE id=?",
+                SEALED_REASON, SEALED_USER, LocalDateTime.now().format(FMT), id);
+    }
+
+    /** 解封：回到「刚导入」的样子（可用性/原因/截图置空、使用人清空 → 重新进入空闲池） */
+    public int unseal(Long id) {
+        return jdbc.update("UPDATE lcms_account SET available=NULL, unavailable_reason=NULL, " +
+                        "unavailable_image=NULL, user=NULL, mod_date=? WHERE id=?",
+                LocalDateTime.now().format(FMT), id);
+    }
+
+    /**
+     * 该账号是否已有订单。
+     * <p>有单的账号不能退回账号池（{@code user} 置空）：跟单页是按 {@code lcms_account.user = 下单员简称}
+     * 过滤的，一旦置空，该账号下的订单在跟单页三个 Tab 和搜索里都会消失。</p>
+     */
+    public boolean hasOrders(Long id) {
+        Integer c = jdbc.queryForObject("SELECT COUNT(*) FROM lcms_order WHERE account_id = ?", Integer.class, id);
+        return c != null && c > 0;
+    }
+
     /** 补写抖音号（客户取号时账号缺抖音号则手动补录） */
     public int updateDouyinNo(Long id, String douyinNo) {
         return jdbc.update("UPDATE lcms_account SET douyin_no=?, mod_date=? WHERE id=?",
@@ -180,6 +234,41 @@ public class AccountRepository {
     public int updateAccountNo(Long id, String accountNo) {
         return jdbc.update("UPDATE lcms_account SET account_no=?, mod_date=? WHERE id=?",
                 accountNo, LocalDateTime.now().format(FMT), id);
+    }
+
+    /**
+     * 写账号编号（幂等：只在为空时写，已有编号不覆盖，可重复调用）。
+     * <p>编号规则：人员代号 + 全局已用最大序号 + 1，见 {@link #maxSeqByCode}。</p>
+     */
+    public int updateAccountNoIfBlank(Long id, String accountNo) {
+        return jdbc.update("UPDATE lcms_account SET account_no=?, mod_date=? " +
+                        "WHERE id=? AND (account_no IS NULL OR TRIM(account_no) = '')",
+                accountNo, LocalDateTime.now().format(FMT), id);
+    }
+
+    /**
+     * 该人员代号已用的最大编号序号（<b>全局统计，不按房间过滤</b>）：只统计
+     * {@code account_no = code + 纯数字} 的行。
+     *
+     * <p>为什么必须全局：{@code account_no} 上有<b>全局唯一索引</b>
+     * {@code idx_lcms_account_account_no}，而 {@code release()} 只清 {@code user}、保留编号，
+     * 账号会被别的房间重新取走。若按 {@code user} 统计，旧房间就「看不见」这个号，
+     * 会重新算出<b>已经用过</b>的编号 → 撞唯一索引 → 编号写不进去。
+     * 2026-11-30 的 528/530「有订单却没编号」就是这条导致的。</p>
+     *
+     * <p>用 MAX 而不是 COUNT：不可用 / 待判定 / 已删除的账号不参与计数时，
+     * 用 COUNT 会让序号回退，同样撞唯一索引。</p>
+     */
+    public int maxSeqByCode(String code) {
+        if (code == null || code.isBlank()) {
+            return 0;
+        }
+        String c = code.trim();
+        Integer max = jdbc.queryForObject(
+                "SELECT IFNULL(MAX(CAST(SUBSTR(TRIM(account_no), ?) AS INTEGER)), 0) FROM lcms_account " +
+                        "WHERE TRIM(account_no) LIKE ? AND SUBSTR(TRIM(account_no), ?) GLOB '[0-9]*'",
+                Integer.class, c.length() + 1, c + "%", c.length() + 1);
+        return max == null ? 0 : max;
     }
 
     /** 写取号地址：只在为空时写入（首次生成后永久固定，刷新/换回该号都不再变）。 */

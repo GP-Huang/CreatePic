@@ -37,13 +37,22 @@ public class RebillController {
             return Resp.err("仅支持 http/https 链接");
         }
         try {
-            String body = webClientBuilder.build().get().uri(url)
+            // toEntity 才能拿到 Content-Type，用来判断返回的是网页还是纯文本
+            org.springframework.http.ResponseEntity<String> resp = webClientBuilder.build().get().uri(url)
                     .retrieve()
-                    .bodyToMono(String.class)
+                    .toEntity(String.class)
                     .block();
+            String body = resp == null || resp.getBody() == null ? "" : resp.getBody();
+            if (body.length() > 1_500_000) {          // 超大页面截断
+                body = body.substring(0, 1_500_000);
+            }
+            String ct = resp == null ? "" : String.valueOf(resp.getHeaders().getContentType()).toLowerCase();
+            String head = body.trim().toLowerCase();
+            boolean isHtml = ct.contains("html") || head.startsWith("<!doctype") || head.startsWith("<html");
             Map<String, Object> m = new LinkedHashMap<>();
-            m.put("status", 200);
-            m.put("body", body == null ? "" : body);
+            m.put("status", resp == null ? 200 : resp.getStatusCode().value());
+            m.put("isHtml", isHtml);
+            m.put("body", body);
             return Resp.ok(m);
         } catch (Exception e) {
             log.warn("后台验证码链接请求失败 url={}: {}", url, e.getMessage());

@@ -58,6 +58,8 @@ public class AccountController {
 
     @PostMapping("/api/lcms/account/save")
     public Map<String, Object> save(@RequestBody Account a) {
+        // 是否可用统一存 0/1（历史数据与 Excel 导入可能是 是/否）
+        a.setAvailable(Account.normAvailable(a.getAvailable()));
         if (a.getEmail() != null && !a.getEmail().isBlank() && !a.getEmail().contains("@")) {
             log.warn("账号保存失败：邮箱格式错误 email={}", a.getEmail());
             return Resp.err("邮箱号必须包含 @");
@@ -66,7 +68,7 @@ public class AccountController {
             log.warn("账号保存失败：账号来源为空 douyinNo={}", a.getDouyinNo());
             return Resp.err("账号来源为必填项");
         }
-        if ("否".equals(a.getAvailable())
+        if ("0".equals(a.getAvailable())
                 && (a.getUnavailableReason() == null || a.getUnavailableReason().isBlank())) {
             log.warn("账号保存失败：不可用但未填原因 douyinNo={}", a.getDouyinNo());
             return Resp.err("账号不可用时，必须填写不可用原因");
@@ -89,6 +91,42 @@ public class AccountController {
         }
         repo.delete(id);
         log.info("删除账号：id={}", id);
+        return Resp.ok();
+    }
+
+    /**
+     * 暂时封存：{@code available='0'} + 原因「暂时封存」+ {@code user='SystemAdmin'}，
+     * 账号随即离开空闲池（取号不分配、搜索搜不到），可随时解封。
+     *
+     * <p><b>已取过号（有编号）或有订单的账号不允许封存</b>：这两类账号的 {@code user}
+     * 一改，跟单页（按 {@code user = 下单员} 过滤）就看不到它的订单了。</p>
+     */
+    @PostMapping("/api/lcms/account/seal")
+    public Map<String, Object> seal(@RequestParam("id") Long id) {
+        Account a = repo.findById(id);
+        if (a == null) {
+            return Resp.err("账号不存在");
+        }
+        if (a.getAccountNo() != null && !a.getAccountNo().isBlank()) {
+            return Resp.err("该账号已有编号（取过号），不能封存");
+        }
+        if (repo.hasOrders(id)) {
+            return Resp.err("该账号已有订单，不能封存");
+        }
+        repo.seal(id);
+        log.info("封存账号：id={} 抖音号={}", id, a.getDouyinNo());
+        return Resp.ok();
+    }
+
+    /** 解封：恢复成「刚导入」的样子（可用性/原因/截图置空、使用人清空），重新进入空闲池 */
+    @PostMapping("/api/lcms/account/unseal")
+    public Map<String, Object> unseal(@RequestParam("id") Long id) {
+        Account a = repo.findById(id);
+        if (a == null) {
+            return Resp.err("账号不存在");
+        }
+        repo.unseal(id);
+        log.info("解封账号：id={} 抖音号={}", id, a.getDouyinNo());
         return Resp.ok();
     }
 

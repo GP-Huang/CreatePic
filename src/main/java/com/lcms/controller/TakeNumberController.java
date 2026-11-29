@@ -138,7 +138,7 @@ public class TakeNumberController {
             String reason = str(body, "reason");
             @SuppressWarnings("unchecked")
             List<String> images = (List<String>) (body == null ? null : body.get("images"));
-            service.markUnavailable(room, reason, images, str(body, "douyinNo"));
+            service.markUnavailable(room, toLong(body, "accountId"), reason, images, str(body, "douyinNo"));
             return Resp.ok();
         });
     }
@@ -163,17 +163,17 @@ public class TakeNumberController {
         return guard(room, () -> Resp.ok(service.useAccount(room, body == null ? null : body.get("id"))));
     }
 
-    /** 补录抖音号（账号没有抖音号时，填完立即保存）。 */
+    /** 补录抖音号（账号没有抖音号时，填完立即保存）。body: {accountId, douyinNo} */
     @PostMapping("/{room}/api/zzz/take-number/douyin-no")
     public Object saveDouyinNo(@PathVariable String room, @RequestBody Map<String, Object> body) {
-        return guard(room, () -> Resp.ok(service.saveDouyinNo(room, str(body, "douyinNo"))));
+        return guard(room, () -> Resp.ok(service.saveDouyinNo(room, toLong(body, "accountId"), str(body, "douyinNo"))));
     }
 
     @PostMapping("/{room}/api/zzz/take-number/save")
     public Object save(@PathVariable String room, @RequestBody Map<String, Object> body) {
         return guard(room, () -> {
             String payer = str(body, "payer");
-            return Resp.ok(service.save(room, payer, str(body, "douyinNo"), parseOrderRows(body)));
+            return Resp.ok(service.save(room, toLong(body, "accountId"), payer, str(body, "douyinNo"), parseOrderRows(body)));
         });
     }
 
@@ -281,13 +281,22 @@ public class TakeNumberController {
             return Resp.err("仅支持 http/https 链接");
         }
         try {
-            String body = webClientBuilder.build().get().uri(url)
+            // 需要用 Content-Type 判断「返回的是网页还是纯文本」，所以用 toEntity 而不是 bodyToMono
+            org.springframework.http.ResponseEntity<String> resp = webClientBuilder.build().get().uri(url)
                     .retrieve()
-                    .bodyToMono(String.class)
+                    .toEntity(String.class)
                     .block();
+            String body = resp == null || resp.getBody() == null ? "" : resp.getBody();
+            if (body.length() > 1_500_000) {          // 超大页面截断，避免卡住弹窗
+                body = body.substring(0, 1_500_000);
+            }
+            String ct = resp == null ? "" : String.valueOf(resp.getHeaders().getContentType()).toLowerCase();
+            String head = body.trim().toLowerCase();
+            boolean isHtml = ct.contains("html") || head.startsWith("<!doctype") || head.startsWith("<html");
             Map<String, Object> m = new LinkedHashMap<>();
-            m.put("status", 200);
-            m.put("body", body == null ? "" : body);
+            m.put("status", resp == null ? 200 : resp.getStatusCode().value());
+            m.put("isHtml", isHtml);
+            m.put("body", body);
             return Resp.ok(m);
         } catch (Exception e) {
             log.warn("验证码链接请求失败 url={}: {}", url, e.getMessage());
@@ -323,6 +332,22 @@ public class TakeNumberController {
         }
         Object v = body.get(key);
         return v == null ? null : v.toString();
+    }
+
+    /** 取 body 里的 long（前端传数字或字符串都能识别），没有/非法返回 null。 */
+    private static Long toLong(Map<String, Object> body, String key) {
+        if (body == null) {
+            return null;
+        }
+        Object v = body.get(key);
+        if (v == null) {
+            return null;
+        }
+        try {
+            return Long.parseLong(v.toString().trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     private static String uniqueName(Path dir, String base) {

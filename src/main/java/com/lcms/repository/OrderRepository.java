@@ -8,6 +8,7 @@ import org.springframework.stereotype.Repository;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -183,6 +184,80 @@ public class OrderRepository {
     /** 删除某账号的全部订单（修改后重存时先清空旧单） */
     public int deleteByAccountId(Long accountId) {
         return jdbc.update("DELETE FROM lcms_order WHERE account_id = ?", accountId);
+    }
+
+    /**
+     * 按快递单号查「其他订单」的归属（同号重复提醒用；<b>只读</b>，不影响任何业务）。
+     * <p>返回每行：{@code orderId / orderNo / accountId / accountNo / room}。</p>
+     */
+    public List<Map<String, Object>> findExpressHits(String expressNo, Long excludeOrderId) {
+        if (expressNo == null || expressNo.isBlank()) {
+            return new ArrayList<>();
+        }
+        String sql = "SELECT o.id AS orderId, o.order_no AS orderNo, o.account_id AS accountId, " +
+                "IFNULL(a.account_no, '') AS accountNo, IFNULL(a.user, '') AS room " +
+                "FROM lcms_order o LEFT JOIN lcms_account a ON a.id = o.account_id " +
+                "WHERE TRIM(o.express_no) = ?";
+        if (excludeOrderId == null) {
+            return jdbc.queryForList(sql + " ORDER BY o.id DESC", expressNo.trim());
+        }
+        return jdbc.queryForList(sql + " AND o.id <> ? ORDER BY o.id DESC", expressNo.trim(), excludeOrderId);
+    }
+
+    /**
+     * 批量取本账号指定单号的下单时间（order_no → order_time）。
+     * <p>修改重存时必须把它带回给 {@code insert()}，否则下单时间会被刷成“现在”，
+     * 导致跟单页的“超过 N 小时判失败 / 只回查 N 小时内”逻辑全部错位。</p>
+     */
+    public Map<String, String> findOrderTimes(Long accountId, List<String> orderNos) {
+        Map<String, String> map = new HashMap<>();
+        if (accountId == null || orderNos == null || orderNos.isEmpty()) {
+            return map;
+        }
+        String in = String.join(",", java.util.Collections.nCopies(orderNos.size(), "?"));
+        Object[] args = new Object[orderNos.size() + 1];
+        args[0] = accountId;
+        for (int i = 0; i < orderNos.size(); i++) {
+            args[i + 1] = orderNos.get(i);
+        }
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT order_no, order_time FROM lcms_order WHERE account_id = ? AND order_no IN (" + in + ")", args);
+        for (Map<String, Object> r : rows) {
+            Object no = r.get("order_no");
+            Object t = r.get("order_time");
+            if (no != null) {
+                map.put(String.valueOf(no), t == null ? null : String.valueOf(t));
+            }
+        }
+        return map;
+    }
+
+    /**
+     * 删除本账号的指定单号（修改重存用）。
+     * <p>调用前必须先 {@code RebillRepository.backupOrders()} 备份到 {@code lcms_order_delete}，
+     * 否则就是裸删。</p>
+     */
+    public int deleteByOrderNos(Long accountId, List<String> orderNos) {
+        if (accountId == null || orderNos == null || orderNos.isEmpty()) {
+            return 0;
+        }
+        String in = String.join(",", java.util.Collections.nCopies(orderNos.size(), "?"));
+        Object[] args = new Object[orderNos.size() + 1];
+        args[0] = accountId;
+        for (int i = 0; i < orderNos.size(); i++) {
+            args[i + 1] = orderNos.get(i);
+        }
+        return jdbc.update("DELETE FROM lcms_order WHERE account_id = ? AND order_no IN (" + in + ")", args);
+    }
+
+    /** 订单号所属账号（订单不存在返回 null）；用于“绝不覆盖其他账号订单”的校验 */
+    public Long findAccountIdByOrderNo(String orderNo) {
+        List<Long> list = jdbc.query("SELECT account_id FROM lcms_order WHERE order_no = ? LIMIT 1",
+                (rs, i) -> {
+                    long v = rs.getLong(1);
+                    return rs.wasNull() ? null : v;
+                }, orderNo);
+        return list.isEmpty() ? null : list.get(0);
     }
 
     // ==================== 跟单员页面（按下单员房间号 + 状态 + 待办条件） ====================

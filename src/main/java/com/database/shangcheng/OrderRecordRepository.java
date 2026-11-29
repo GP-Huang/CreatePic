@@ -142,6 +142,15 @@ public class OrderRecordRepository {
         return jdbc.update("DELETE FROM order_record WHERE accountId = ?", accountId);
     }
 
+    /** 删除指定单号的报单记录（修改重存用；调用前须先用 RebillRepository.backupRecords 备份） */
+    public int deleteByOrderIds(List<String> orderIds) {
+        if (orderIds == null || orderIds.isEmpty()) {
+            return 0;
+        }
+        String in = String.join(",", java.util.Collections.nCopies(orderIds.size(), "?"));
+        return jdbc.update("DELETE FROM order_record WHERE orderId IN (" + in + ")", orderIds.toArray());
+    }
+
     private static Double dbl(ResultSet rs, String col) throws SQLException {
         double v = rs.getDouble(col);
         return rs.wasNull() ? null : v;

@@ -102,7 +102,7 @@
       <div><label>青少年模式密码</label><input id="f_teenPassword" placeholder="青少年模式密码"></div>
       <div class="full"><label>验证码链接 <span style="color:#888">(http 地址)</span></label><input id="f_verifyLink" placeholder="https://..."></div>
       <div><label>账号是否可用</label>
-        <select id="f_available"><option value="">请选择</option><option value="是">是</option><option value="否">否</option></select>
+        <select id="f_available"><option value="">请选择</option><option value="1">是</option><option value="0">否</option></select>
       </div>
       <div><label class="req" id="reasonLabel">不可用原因</label><input id="f_unavailableReason" placeholder="不可用原因"></div>
       <div class="full"><label>不可用截图 <span style="color:#888">(可选)</span></label>
@@ -370,6 +370,11 @@ function normAvail(v) {
   return '';
 }
 
+/** 是否已封存：封存时后端把「使用人」写成 SystemAdmin（不是真实房间） */
+function isSealed(a) {
+  return String((a && a.user) || '') === 'SystemAdmin';
+}
+
 /** 全局搜索的字段白名单（不包含 id / 是否可用，避免“搜 1 全命中”这种乱匹配） */
 const SEARCH_FIELDS = ['accountNo', 'douyinNo', 'phone', 'email', 'user', 'password',
   'loginMethod', 'accountSource', 'unavailableReason', 'verifyLink'];
@@ -545,17 +550,25 @@ function renderBody(rows) {
         ' onclick="previewImage(this)">';
     }).join('');
     let tds = '';
+    const sealed = isSealed(a);
     cols.forEach(c => {
       if (c.img) tds += '<td>' + img + '</td>';
-      else if (c.avail) tds += '<td>' + available + '</td>';
+      else if (c.avail) tds += '<td>' + (sealed ? '<span class="badge muted">已封存</span>' : available) + '</td>';
       else if (c.key === 'verifyLink') tds += '<td>' + link + '</td>';
+      else if (c.key === 'accountNo') tds += '<td>' + (sealed ? '🔒 ' : '') + esc(a[c.key] || '') + '</td>';
       else if (c.clip) tds += '<td>' + (a[c.key] ? '<span class="cell-clip" onclick="lcmsShowFullText(this.textContent)">' + esc(a[c.key]) + '</span>' : '') + '</td>';
       else tds += '<td>' + esc(a[c.key] || '') + '</td>';
     });
+    // 封存 / 解封：已有编号（取过号）或已有订单的账号不受影响，只显示「解封」或都不显示
+    const hasNo = !!(a.accountNo && String(a.accountNo).trim());
+    let sealBtn = '';
+    if (sealed) sealBtn = '<button class="btn ghost sm" onclick="unsealAcct(' + a.id + ')">解封</button> ';
+    else if (!hasNo) sealBtn = '<button class="btn ghost sm" onclick="sealAcct(' + a.id + ')">封存</button> ';
     tds += '<td style="white-space:nowrap"><button class="btn ghost sm" onclick="edit(' + a.id + ')">编辑</button> ' +
+      sealBtn +
       '<button class="btn ghost sm" onclick="window.open(\'/lcms/rebill.html?accountId=' + a.id + '\', \'_blank\')">报单</button> ' +
       '<button class="btn danger sm" onclick="del(' + a.id + ')">删除</button></td>';
-    return '<tr>' + tds + '</tr>';
+    return '<tr' + (sealed ? ' style="opacity:.55"' : '') + '>' + tds + '</tr>';
   }).join('');
 }
 
@@ -621,7 +634,7 @@ function edit(id) {
     document.getElementById('f_user').value = a.user || '';
     document.getElementById('f_teenPassword').value = a.teenPassword || '';
     document.getElementById('f_verifyLink').value = a.verifyLink || '';
-    document.getElementById('f_available').value = a.available || '';
+    document.getElementById('f_available').value = normAvail(a.available);
     document.getElementById('f_unavailableReason').value = a.unavailableReason || '';
     document.getElementById('f_accountSource').value = a.accountSource || '';
     imageName = a.unavailableImage || '';
@@ -666,6 +679,26 @@ async function del(id) {
   if (!confirm('确认删除该账号？')) return;
   const r = await apiPost(API_BASE + '/account/delete?id=' + id);
   if (r.ok) { toast('已删除'); loadAll(); } else { toast(r.msg || '删除失败', false); }
+}
+
+// 暂时封存：available=0 + 原因「暂时封存」+ 使用人改成 SystemAdmin（离开空闲池，取号/搜索都不会再出现）
+async function sealAcct(id) {
+  const a = allAccounts.find(x => x.id === id);
+  if (!a) return;
+  const who = a.accountNo ? a.accountNo : (a.email || a.douyinNo || a.phone || ('id=' + id));
+  if (!confirm('确定封存账号「' + who + '」吗？\n封存后：不参与取号、搜索搜不到，可随时解封。')) return;
+  const r = await apiPost(API_BASE + '/account/seal?id=' + id);
+  if (r.ok) { toast('已封存'); loadAll(); } else { toast(r.msg || '封存失败', false); }
+}
+
+// 解封：恢复成刚导入的样子（可用性/原因/截图清空、使用人清空），重新进入空闲池
+async function unsealAcct(id) {
+  const a = allAccounts.find(x => x.id === id);
+  if (!a) return;
+  const who = a.accountNo ? a.accountNo : (a.email || a.douyinNo || a.phone || ('id=' + id));
+  if (!confirm('确定解封账号「' + who + '」吗？\n解封后回到空闲池，等待下次取号。')) return;
+  const r = await apiPost(API_BASE + '/account/unseal?id=' + id);
+  if (r.ok) { toast('已解封'); loadAll(); } else { toast(r.msg || '解封失败', false); }
 }
 
 // Excel 导入

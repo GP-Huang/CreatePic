@@ -111,7 +111,10 @@
   .toast.ok { background: var(--ok); }
   .toast.err { background: var(--err); }
 
-  .modal { position: fixed; inset: 0; background: rgba(20,22,40,.5); display: none; align-items: center; justify-content: center; z-index: 1000; padding: 20px; }
+  /* ⚠ 不要用 inset: 0 —— 华为浏览器（部分版本/兼容模式）不支持该简写，
+     会导致 .modal 没有四边偏移、退化成"文档流里的 fixed 块"，
+     页面一长（订单多）弹窗就掉到屏幕左下角看不见。显式写四边属性最稳。 */
+  .modal { position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: rgba(20,22,40,.5); display: none; align-items: center; justify-content: center; z-index: 1000; padding: 20px; }
   .modal.show { display: flex; }
   .modal .box { background: #fff; border-radius: 16px; padding: 16px; width: 100%; max-width: 520px; max-height: 80vh; overflow: auto; }
   .modal h3 { font-size: 15px; margin-bottom: 10px; }
@@ -133,6 +136,7 @@
 <div class="wrap">
   <div id="zzz-nav"></div>
   <script src="/zzz/nav.js"></script>
+  <script src="/common/verify-render.js?v=20261128"></script>
 
   <div id="app" style="margin-top:6px;"><div class="empty-box">加载中…</div></div>
 </div>
@@ -437,14 +441,33 @@ function checkDouyinNo() {
   return true;
 }
 
+// 当前页面上的账号 id（写接口都要带，后端用它校验页面是否过期）
+function currentAccountId() {
+  return (state && state.account && state.account.id) || null;
+}
+
+// 后端返回「页面已过期」时，自动重新加载页面状态（避免用户手动刷新后重复操作）
+function handleStalePage(msg) {
+  if (msg && String(msg).indexOf('页面已过期') >= 0) {
+    toast(msg, 'err');
+    load();
+    return true;
+  }
+  return false;
+}
+
 // 立即保存抖音号
 async function saveDouyinNo() {
   const v = String(douyinNo || '').trim();
   if (!v) { toast('请输入抖音号', 'err'); return; }
   if (douyinLen(v) <= 6) { toast('抖音号需大于 6 位', 'err'); return; }
   try {
-    const d = await api('/douyin-no', 'POST', { douyinNo: v });
-    if (!d.ok) { toast(d.msg || '保存失败', 'err'); return; }
+    const d = await api('/douyin-no', 'POST', { accountId: currentAccountId(), douyinNo: v });
+    if (!d.ok) {
+      if (handleStalePage(d.msg)) return;
+      toast(d.msg || '保存失败', 'err');
+      return;
+    }
     // 只重画账号信息卡片，不调 load()：否则 rows / choice / 付款人 / 不可用原因等本地编辑态会被清空
     if (state && state.account) state.account.douyinNo = v;
     douyinNo = v;
@@ -647,8 +670,12 @@ async function submitUnavailable() {
   if (!reason) { toast('请填写不可用原因', 'err'); return; }
   if (!checkDouyinNo()) return;
   try {
-    const d = await api('/unavailable', 'POST', { reason, images, douyinNo });
-    if (!d.ok) { toast(d.msg || '提交失败', 'err'); return; }
+    const d = await api('/unavailable', 'POST', { accountId: currentAccountId(), reason, images, douyinNo });
+    if (!d.ok) {
+      if (handleStalePage(d.msg)) return;
+      toast(d.msg || '提交失败', 'err');
+      return;
+    }
     toast('已提交', 'ok');
     await load();
   } catch (e) { toast('提交失败：' + e.message, 'err'); }
@@ -660,10 +687,28 @@ function pickedRows() {
   return rows.filter(r => (r.no || '').trim());
 }
 
+/**
+ * 同一批里订单号不能重复（返回重复的那个单号，没有则空串）。
+ * 数据库里已存在的单号由后端 `/preview`（逐行）和 `/save`（落库前）校验；
+ * 这里只拦「本批自己重复」，避免要等到点「是」保存才报错。
+ */
+function dupOrderNo(list) {
+  const seen = Object.create(null);
+  for (const it of (list || [])) {
+    const no = String((it && it.no) || (it && it.r && it.r.no) || '').trim();
+    if (!no) continue;
+    if (seen[no]) return no;
+    seen[no] = 1;
+  }
+  return '';
+}
+
 // 步骤 1 → 2：只做校验 + 报单预查，**不写数据库**
 async function toReview() {
   const items = rows.map((r, i) => ({ r, i })).filter(x => (x.r.no || '').trim());
   if (!items.length) { toast('请至少填写一个订单号', 'err'); return; }
+  const dup = dupOrderNo(items.map(x => x.r));
+  if (dup) { toast('订单号重复：' + dup + '（同一批里不能填两次）', 'err'); return; }
   if (!checkDouyinNo()) return;
   const payerSel = document.getElementById('payerSel');
   if (payerSel) payerChoice = payerSel.value || 'default';
@@ -702,6 +747,8 @@ async function toReview() {
 function askSubmit() {
   const items = pickedRows();
   if (!items.length) { toast('请至少填写一个订单号', 'err'); return; }
+  const dup = dupOrderNo(items);
+  if (dup) { toast('订单号重复：' + dup, 'err'); return; }
   const followed = items.filter(r => r.followed).length;
   document.getElementById('confirmBody').innerHTML =
     '<div>本次共 <span class="n">' + items.length + '</span> 单：已跟单 <span class="n">' + followed +
@@ -737,8 +784,9 @@ async function confirmSave() {
   busy = true;
   render();
   try {
-    const d = await api('/save', 'POST', { payer: payerChoice || 'default', orders, douyinNo });
+    const d = await api('/save', 'POST', { accountId: currentAccountId(), payer: payerChoice || 'default', orders, douyinNo });
     if (!d.ok) {
+      if (handleStalePage(d.msg)) return;
       toast(d.msg || '保存失败', 'err');
       // 保存时平台结果可能与预览不一致：重新预览，让跟单失败行出现选择框
       if (String(d.msg || '').includes('跟单失败')) {
@@ -881,7 +929,11 @@ async function verifyLink() {
   try {
     const r = await fetch(API + '/verify-link?url=' + encodeURIComponent(url));
     const d = await r.json();
-    openModal(d.body || JSON.stringify(d));
+    if (!d.ok) { openModal(d.msg || '请求失败\n可复制链接自行请求'); return; }
+    const data = d.data || {};
+    // 返回的是网页 → 直接在当前弹窗里渲染成页面；纯文本 → 照旧显示
+    if (data.isHtml) openModalHtml(url);
+    else openModal(data.body || '（空）');
   } catch (e) {
     openModal('请求失败：' + e.message + '\n可复制链接自行请求');
   }
@@ -889,7 +941,14 @@ async function verifyLink() {
 
 function openModal(text) {
   document.getElementById('modalTitle').textContent = '验证码';
-  document.getElementById('modalBody').textContent = text;
+  renderVerifyText(document.getElementById('modalBody'), text);
+  document.getElementById('modal').classList.add('show');
+}
+
+/** 验证码链接返回的是网页：在弹窗内用 iframe 加载原链接（与直接打开一致） */
+function openModalHtml(url) {
+  document.getElementById('modalTitle').textContent = '验证码';
+  renderVerifyResult(document.getElementById('modalBody'), { isHtml: true, body: ' ' }, url);
   document.getElementById('modal').classList.add('show');
 }
 

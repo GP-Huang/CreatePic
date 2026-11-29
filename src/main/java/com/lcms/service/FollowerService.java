@@ -311,7 +311,7 @@ public class FollowerService {
     }
 
     /** Tab② 第 1 步：填快递单号（必填）+ 快递地址 */
-    public void saveExpress(String room, Long orderId, String expressNo, String expressAddress) {
+    public Map<String, Object> saveExpress(String room, Long orderId, String expressNo, String expressAddress) {
         Person f = requireFollower(room);
         Order o = assertOwned(f, orderId, ADDRESS_STATUS_NAMES);
         if (o.getExpressNo() != null && !o.getExpressNo().isBlank()) {
@@ -325,6 +325,26 @@ public class FollowerService {
         orderRepository.updateExpressNo(orderId, no, addr, f.getName());
         orderRepository.insertExpressLog(orderId, "填写快递单号", no, f.getName());
         log.info("跟单员填写快递单号：room={} orderId={} expressNo={} follower={}", room, orderId, no, f.getName());
+        // 仅供前端提示（同账号/跨账号重复），不改任何数据
+        return expressDupInfo(o.getAccountId(), orderId, no);
+    }
+
+    /**
+     * 同号重复提醒数据（<b>只读</b>）：按「本单账号」把命中行拆成 sameAccount / crossAccount。
+     */
+    private Map<String, Object> expressDupInfo(Long accountId, Long orderId, String expressNo) {
+        List<Map<String, Object>> same = new ArrayList<>();
+        List<Map<String, Object>> cross = new ArrayList<>();
+        for (Map<String, Object> r : orderRepository.findExpressHits(expressNo, orderId)) {
+            Object acc = r.get("accountId");
+            boolean isSame = acc != null && accountId != null
+                    && String.valueOf(accountId).equals(String.valueOf(acc));
+            (isSame ? same : cross).add(r);
+        }
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("sameAccount", same);
+        m.put("crossAccount", cross);
+        return m;
     }
 
     /**
@@ -341,7 +361,7 @@ public class FollowerService {
      * <p><b>只改单号</b>：不动 {@code express_time}（不重新计时）、不动 {@code arrived / pickup_code / arrived_check_time}，
      * 也不动 {@code status / address_changed} → 单据留在原 Tab、原状态不变。旧号进历史表 + 流水。
      */
-    public void changeExpressNo(String room, Long orderId, String newExpressNo, String reason) {
+    public Map<String, Object> changeExpressNo(String room, Long orderId, String newExpressNo, String reason) {
         Person f = requireFollower(room);
         Order o = assertOwned(f, orderId, ADDRESS_STATUS_NAMES);
         String oldNo = o.getExpressNo() == null ? "" : o.getExpressNo().trim();
@@ -365,6 +385,8 @@ public class FollowerService {
                 oldNo + " → " + no + (r.isEmpty() ? "" : "（" + r + "）"), f.getName());
         log.info("跟单员修改快递单号：room={} orderId={} orderNo={} {} → {} reason={} follower={}",
                 room, orderId, o.getOrderNo(), oldNo, no, r, f.getName());
+        // 仅供前端提示（同账号/跨账号重复），不改任何数据
+        return expressDupInfo(o.getAccountId(), orderId, no);
     }
 
     /** 快递单号归一化：去全部空白 + 格式校验（6~40 位，只允许字母/数字/短横线） */

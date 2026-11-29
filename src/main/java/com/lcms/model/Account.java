@@ -26,4 +26,22 @@ public class Account {
     private String addrCodes;         // 取号地址每段对应的按钮编号（与 takeAddress 同序同长度，如 rand1,rand2,fq,fd,nearby,community）
     private String insDate;           // 插入时间
     private String modDate;           // 修改时间
+
+    /**
+     * 是否可用归一：库里历史数据有 1/0/是/否/空（Excel 导入与后台表单写的就是中文），
+     * 统一成 1=可用、0=不可用、null=待判定。未知值原样保留，避免吞数据。
+     */
+    public static String normAvailable(String v) {
+        String s = v == null ? "" : v.trim();
+        if (s.isEmpty()) {
+            return null;
+        }
+        if ("1".equals(s) || "是".equals(s) || "可用".equals(s) || "Y".equalsIgnoreCase(s)) {
+            return "1";
+        }
+        if ("0".equals(s) || "否".equals(s) || "不可用".equals(s) || "N".equalsIgnoreCase(s)) {
+            return "0";
+        }
+        return s;
+    }
 }

@@ -70,6 +70,7 @@
 <div class="wrap">
   <div id="zzz-nav"></div>
   <script src="/zzz/nav.js"></script>
+  <script src="/common/verify-render.js?v=20261128"></script>
 
   <div id="app"><div class="empty-box">加载中…</div></div>
 
@@ -225,14 +226,17 @@ async function verifyLink() {
   try {
     const r = await fetch(API + '/verify-link?url=' + encodeURIComponent(url));
     const d = await r.json();
-    openModal(d.body || JSON.stringify(d));
+    if (d.ok === false) { openModal(d.msg || '请求失败'); return; }
+    // 返回网页 → 弹窗内 iframe 加载原链接；纯文本 → 纯文本
+    renderVerifyResult(document.getElementById('modalBody'), d.data || {}, url);
+    document.getElementById('modal').classList.add('show');
   } catch (e) {
     openModal('请求失败：' + e.message + '\n可复制链接自行请求');
   }
 }
 
 function openModal(text) {
-  document.getElementById('modalBody').textContent = text;
+  renderVerifyText(document.getElementById('modalBody'), text);
   document.getElementById('modal').classList.add('show');
 }
 

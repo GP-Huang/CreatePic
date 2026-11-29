@@ -94,16 +94,22 @@ public class TakeNumberService {
 
     // ==================== 取号 ====================
 
-    /** 原子取号：id 最小、user 为空的账号写入 user=房间名 */
+    /** 原子取号：id 最小、user 为空且尚未判定可用性的账号，写入 user=房间名 */
     public Map<String, Object> take(String room) {
         String now = LocalDateTime.now().format(FMT);
-        int n = accountRepository.takeFirstFree(room, now);
-        if (n == 0) {
+        Long accountId = accountRepository.takeFirstFree(room, now);
+        if (accountId == null) {
             log.warn("取号失败：无空闲账号 room={}", room);
             throw new IllegalArgumentException("没有空闲账号，请联系管理员补充账号池");
         }
-        Account a = accountRepository.findCurrent(room);
-        log.info("取号成功：room={} accountId={}", room, a == null ? null : a.getId());
+        // 直接用刚分配到的那条，不再用 findCurrent 兜底：
+        // findCurrent 的兜底是「user=房间 里 id 最大者」，房间里有更晚的已判定账号时会返回那一条，
+        // 表现为「提示取号成功但页面还是上一个账号」。
+        Account a = accountRepository.findById(accountId);
+        if (a == null) {
+            throw new IllegalArgumentException("取号失败：账号不存在（id=" + accountId + "）");
+        }
+        log.info("取号成功：room={} accountId={}", room, accountId);
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("account", toAccountMap(a, room));
         return m;
@@ -156,6 +162,10 @@ public class TakeNumberService {
     /**
      * 主动使用指定空闲账号：分配 user = 房间名（一次性写入），并重置为「待判定」；
      * 本房间原先待判定（available 空）的账号释放回账号池，保证一个房间同一时刻只有一个当前号。
+     *
+     * <p><b>例外：已录过单的账号不释放</b>——只把它补标记为「可用」并保留 {@code user}。
+     * 因为跟单页是按 {@code lcms_account.user = 下单员简称} 过滤的，一旦置空，
+     * 该账号下的订单在跟单页三个 Tab 和搜索里都会消失。</p>
      */
     public Map<String, Object> useAccount(String room, Object accountId) {
         Long id;
@@ -174,9 +184,15 @@ public class TakeNumberService {
                 throw new IllegalArgumentException("该账号已被使用，请重新搜索");
             }
         }
-        // 释放本房间其他待判定账号
+        // 释放本房间其他待判定账号（**已经录过单的账号不释放**，否则跟单员会看不到该账号的订单）
         for (Account old : accountRepository.findPendingByUser(room)) {
             if (old.getId().equals(id)) {
+                continue;
+            }
+            if (accountRepository.hasOrders(old.getId())) {
+                // 有订单：保留 user（跟单页还要按它查），只把「待判定」补成「可用」，不再参与后续释放
+                accountRepository.markAvailable(old.getId(), "1", null, null);
+                log.info("账号切换保留：room={} accountId={}（已有订单，不释放）", room, old.getId());
                 continue;
             }
             accountRepository.release(old.getId());
@@ -191,9 +207,9 @@ public class TakeNumberService {
 
     // ==================== 不可用分支 ====================
 
-    /** 补录抖音号（界面上填完立即保存，保存后该行变回普通账号字段） */
-    public Map<String, Object> saveDouyinNo(String room, String douyinNo) {
-        Account a = requireEditableAccount(room);
+    /** 补录抖音号（账号没有抖音号时，填完立即保存）；accountId 用于校验页面未过期 */
+    public Map<String, Object> saveDouyinNo(String room, Long accountId, String douyinNo) {
+        Account a = requireEditableAccount(room, accountId);
         validateDouyinNo(douyinNo);
         String dy = douyinNo.trim();
         accountRepository.updateDouyinNo(a.getId(), dy);
@@ -205,8 +221,8 @@ public class TakeNumberService {
     }
 
     /** 标记不可用：available=0 + 原因 + 截图（最多 5 张）；账号缺抖音号时若有传入则顺便补写 */
-    public void markUnavailable(String room, String reason, List<String> images, String douyinNo) {
-        Account a = requirePendingAccount(room);
+    public void markUnavailable(String room, Long accountId, String reason, List<String> images, String douyinNo) {
+        Account a = requirePendingAccount(room, accountId);
         if (reason == null || reason.isBlank()) {
             throw new IllegalArgumentException("不可用原因不能为空");
         }
@@ -254,8 +270,8 @@ public class TakeNumberService {
     /** 保存：查唯一 + 重试报单 + 查单落库。返回每行回显。
      *  跟单失败的行必须由前端选择状态（直下商品/商城下单）并填写产品。
      *  账号缺抖音号时必须由前端传入 douyinNo 并补写到 lcms_account。 */
-    public Map<String, Object> save(String room, String payer, String douyinNo, List<Map<String, Object>> orderRows) {
-        Account a = requireEditableAccount(room);
+    public Map<String, Object> save(String room, Long accountId, String payer, String douyinNo, List<Map<String, Object>> orderRows) {
+        Account a = requireEditableAccount(room, accountId);
         if (orderRows == null || orderRows.isEmpty()) {
             throw new IllegalArgumentException("请至少填写一个订单号");
         }
@@ -345,11 +361,9 @@ public class TakeNumberService {
             }
         }
 
-        // 全部完成后标记账号可用；首次保存才写账号编号（修改重存保持原编号）
+        // 全部完成后标记账号可用；账号编号幂等补写（已有编号不覆盖，所以重存分支也安全）
         accountRepository.markAvailable(a.getId(), "1", null, null);
-        if (!reSave) {
-            assignAccountNo(room, a.getId());
-        }
+        assignAccountNo(room, a.getId());
         log.info("账号保存完成：room={} accountId={} 共{}单", room, a.getId(), normalized.size());
 
         Map<String, Object> m = new LinkedHashMap<>();
@@ -361,23 +375,50 @@ public class TakeNumberService {
 
     // ==================== 内部工具 ====================
 
-    private Account requirePendingAccount(String room) {
+    /**
+     * 校验前端页面上的账号与本房间「当前账号」一致。
+     *
+     * <p>页面停留过久、或在别处（另一个标签页 / 别人）换了号，前端就会拿旧的
+     * {@code accountId} 提交；这里直接拒绝，避免把抖音号 / 订单 / 可用性判定
+     * 写到**另一个账号**上（2026-11-26 C15 错录事故就是这个原因）。</p>
+     */
+    private Account requireAccount(String room, Long accountId) {
         Account a = accountRepository.findCurrent(room);
         if (a == null || !room.equals(a.getUser())) {
             throw new IllegalArgumentException("请先取号");
         }
+        if (accountId == null) {
+            throw new IllegalArgumentException("页面已过期（缺少账号标识），请刷新后重试");
+        }
+        if (!accountId.equals(a.getId())) {
+            throw new IllegalArgumentException("页面已过期（当前账号已变更），请刷新后重试");
+        }
+        return a;
+    }
+
+    private Account requirePendingAccount(String room, Long accountId) {
+        Account a = requireAccount(room, accountId);
         if (a.getAvailable() != null && !a.getAvailable().isBlank()) {
             throw new IllegalArgumentException("当前账号已流转完成，请重新取号");
         }
         return a;
     }
 
-    /** 可取号录入/修改订单的账号：available 为空或 1 均可；不可用 0 则拒绝。 */
+    /** 取号录入/修改订单的账号（不校验页面 accountId，供不写库的预览使用）：available 为空或 1 均可，0 则拒绝。 */
     private Account requireEditableAccount(String room) {
         Account a = accountRepository.findCurrent(room);
         if (a == null || !room.equals(a.getUser())) {
             throw new IllegalArgumentException("请先取号");
         }
+        if ("0".equals(a.getAvailable())) {
+            throw new IllegalArgumentException("当前账号不可用，无法录入订单");
+        }
+        return a;
+    }
+
+    /** 写库用的校验：先校验页面 accountId，再判断可用性。 */
+    private Account requireEditableAccount(String room, Long accountId) {
+        Account a = requireAccount(room, accountId);
         if ("0".equals(a.getAvailable())) {
             throw new IllegalArgumentException("当前账号不可用，无法录入订单");
         }
@@ -499,24 +540,63 @@ public class TakeNumberService {
         return m;
     }
 
-    /** 预显示账号编号：人员代号 + (当前有效账号数 + 1)，仅在可用且保存成功后真正落库 */
+    /**
+     * 预显示账号编号 = {@link #nextAccountNo}（与真正落库同一个公式，预览值就是保存后会写进去的值）。
+     */
     private String previewAccountNo(String room) {
+        return nextAccountNo(room);
+    }
+
+    /**
+     * 下一个账号编号：人员代号 + (该代号<b>全局</b>已用最大序号 + 1)。
+     *
+     * <p>序号必须<b>全局</b>统计（{@link AccountRepository#maxSeqByCode}），不能按房间统计：
+     * {@code account_no} 是全局唯一索引，而账号被 release 后会被别的房间取走、编号跟着人走，
+     * 按房间统计的旧房间就会重新算出已经用过的号 → 撞唯一索引 → 编号写不进去。</p>
+     *
+     * <p>同时用 MAX+1 而不是 COUNT：不可用 / 待判定 / 已删除的账号不计数会导致号回退。</p>
+     */
+    private String nextAccountNo(String room) {
         Person p = personRepository.findByShortName(room);
         if (p == null || p.getCode() == null || p.getCode().isBlank()) {
             return null;
         }
-        return p.getCode() + (accountRepository.countValidByUser(room) + 1);
+        String code = p.getCode().trim();
+        return code + (accountRepository.maxSeqByCode(code) + 1);
     }
 
-    /** 保存成功后写账号编号：人员代号 + 该人当前有效账号数量（保证数字值 = 真实有效账号数） */
+    /**
+     * 保存成功后补写账号编号：只在为空时写（幂等，修改重存不会改已有编号）。
+     *
+     * <p><b>以账号实际归属房间为准</b>（不是请求里的 {@code room}）：账号被 release 后可能已被
+     * 别的房间取走，用旧 room 会取到错误的人员代号，编号就串了房间。</p>
+     *
+     * <p>写失败（并发撞唯一索引）会<b>重新算号并重试</b>，最多 3 次；仍失败则记 error 等启动时
+     * {@code backfillAccountNo} 兜底。<b>不再静默吞掉</b>——2026-11-30 之前就是只 warn 一句，
+     * 导致「有订单却没编号」的账号长期没被发现（订单页显示成抖音号）。</p>
+     */
     private void assignAccountNo(String room, Long accountId) {
-        Person p = personRepository.findByShortName(room);
-        if (p == null || p.getCode() == null || p.getCode().isBlank()) {
-            return;
+        Account self = accountRepository.findById(accountId);
+        String actualRoom = (self != null && self.getUser() != null && !self.getUser().isBlank())
+                ? self.getUser().trim()
+                : room;
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            String accountNo = nextAccountNo(actualRoom);
+            if (accountNo == null) {
+                log.warn("未配置人员代号，跳过账号编号：room={} accountId={}", actualRoom, accountId);
+                return;
+            }
+            try {
+                if (accountRepository.updateAccountNoIfBlank(accountId, accountNo) > 0) {
+                    log.info("分配账号编号：room={} accountId={} accountNo={}", actualRoom, accountId, accountNo);
+                }
+                return;
+            } catch (Exception e) {
+                log.warn("写账号编号失败（第{}/3次，重算重试）：room={} accountId={} accountNo={} {}",
+                        attempt, actualRoom, accountId, accountNo, e.getMessage());
+            }
         }
-        int n = accountRepository.countValidByUser(room);
-        String accountNo = p.getCode() + n;
-        accountRepository.updateAccountNo(accountId, accountNo);
-        log.info("分配账号编号：room={} accountId={} accountNo={}", room, accountId, accountNo);
+        log.error("账号编号连续 3 次写入失败，需人工处理（重启会自动补齐）：accountId={} room={}",
+                accountId, actualRoom);
     }
 }

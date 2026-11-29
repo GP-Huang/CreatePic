@@ -1,11 +1,13 @@
 package com.lcms.config;
 
+import com.lcms.repository.AccountRepository;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 乐诚管理系统（LCMS）表结构：启动时自动创建（已存在则跳过），并初始化跟单状态。
@@ -16,9 +18,11 @@ import java.util.List;
 public class LcmsSchema {
 
     private final JdbcTemplate jdbc;
+    private final AccountRepository accountRepository;
 
-    public LcmsSchema(JdbcTemplate jdbc) {
+    public LcmsSchema(JdbcTemplate jdbc, AccountRepository accountRepository) {
         this.jdbc = jdbc;
+        this.accountRepository = accountRepository;
     }
 
     @PostConstruct
@@ -265,17 +269,22 @@ public class LcmsSchema {
                 "remark TEXT, " +
                 "created_at TEXT, " +
                 "updated_at TEXT)");
-        // 默认配置（只在首次插入，已有配置不会被覆盖）
-        seedAddrSlot("rand1", "随机地址 1", 10, "{\"rule\":\"hz\"}");
-        seedAddrSlot("rand2", "随机地址 2", 20, "{\"rule\":\"hz\"}");
-        seedAddrSlot("rand3", "随机地址 3", 30, "{\"rule\":\"hz\"}");
-        seedAddrSlot("fq", "飞区", 800, "{\"name\":\"\",\"phone\":\"\",\"province\":\"浙江省\",\"city\":\"杭州市\"}");
-        seedAddrSlot("fd", "飞区详细", 810,
-                "{\"prefix\":\"杭州市 西湖区 丰潭路 西斗门 湖畔莲花港家园\",\"areaMax\":0,\"buildingMax\":18,\"floorMax\":6,\"roomMax\":0,\"code\":\"\"}");
-        seedAddrSlot("nearby", "附近地址", 820, "{}");
-        seedAddrSlot("community", "小区地址", 830,
-                "{\"name\":\"迪\",\"phone\":\"19883177569\",\"region\":\"浙江省杭州市西湖区古荡街道\",\"detail\":\"湖畔莲花港家园\","
-                        + "\"areaMax\":0,\"buildingMax\":30,\"floorMax\":4,\"roomMax\":999,\"code\":\"\"}");
+        // 默认配置：**只在表为空时**插入一次。
+        // 不能逐个 INSERT OR IGNORE —— 那样「个数改小 → 删除多余随机槽 → 重启」会把
+        // rand2/rand3 用默认规则（hz 杭州）补回来，导致「3 个随机地址里 2 个其实是杭州」。
+        Integer slotCount = jdbc.queryForObject("SELECT COUNT(*) FROM lcms_addr_slot", Integer.class);
+        if (slotCount == null || slotCount == 0) {
+            seedAddrSlot("rand1", "随机地址 1", 10, "{\"rule\":\"hz\"}");
+            seedAddrSlot("rand2", "随机地址 2", 20, "{\"rule\":\"hz\"}");
+            seedAddrSlot("rand3", "随机地址 3", 30, "{\"rule\":\"hz\"}");
+            seedAddrSlot("fq", "飞区", 800, "{\"name\":\"\",\"phone\":\"\",\"province\":\"浙江省\",\"city\":\"杭州市\"}");
+            seedAddrSlot("fd", "飞区详细", 810,
+                    "{\"prefix\":\"杭州市 西湖区 丰潭路 西斗门 湖畔莲花港家园\",\"areaMax\":0,\"buildingMax\":18,\"floorMax\":6,\"roomMax\":0,\"code\":\"\"}");
+            seedAddrSlot("nearby", "附近地址", 820, "{}");
+            seedAddrSlot("community", "小区地址", 830,
+                    "{\"name\":\"迪\",\"phone\":\"19883177569\",\"region\":\"浙江省杭州市西湖区古荡街道\",\"detail\":\"湖畔莲花港家园\","
+                            + "\"areaMax\":0,\"buildingMax\":30,\"floorMax\":4,\"roomMax\":999,\"code\":\"\"}");
+        }
 
         // 快递事件流水：跟单员/库管每次动作记一行，用于历史回溯与「哪些店铺/产品难维护」统计
         jdbc.execute("CREATE TABLE IF NOT EXISTS lcms_order_express_log (" +
@@ -384,6 +393,7 @@ public class LcmsSchema {
         ensureOrderColumns();
         backfillAmounts();
         backfillScanTime();
+        backfillAccountNo();
         seedExportLabels();
     }
 
@@ -529,6 +539,72 @@ public class LcmsSchema {
         } catch (Exception e) {
             log.error("金额自动补齐失败：{}", e.getMessage(), e);
         }
+    }
+
+    /**
+     * 账号编号回填（幂等，启动时跑一次）：
+     * 「有使用人、编号为空」且（未标记不可用 或 已有订单）的账号
+     * → 编号 = 人员代号 + (该房间已用最大序号 + 1)。
+     * <p>排除「不可用且无订单」的账号，保持「不可用不占编号」；已有编号绝不覆盖，可重复执行。</p>
+     * <p>历史成因：以前只在取号「首次保存」时写编号（{@code if (!reSave)}），导入/手工新增/订单页
+     * 直接建的账号永远没有编号，订单页就退化成显示抖音号。</p>
+     */
+    public void backfillAccountNo() {
+        try {
+            if (!tableExists("lcms_account") || !tableExists("lcms_person")) {
+                return;
+            }
+            String hasOrder = tableExists("lcms_order")
+                    ? "EXISTS (SELECT 1 FROM lcms_order o WHERE o.account_id = lcms_account.id)"
+                    : "0";
+            List<Map<String, Object>> rows = jdbc.queryForList(
+                    "SELECT id, user FROM lcms_account " +
+                    "WHERE IFNULL(TRIM(user), '') <> '' " +
+                    "  AND IFNULL(TRIM(account_no), '') = '' " +
+                    "  AND (IFNULL(TRIM(available), '') <> '0' OR " + hasOrder + ") " +
+                    "ORDER BY user, id");
+            if (rows.isEmpty()) {
+                return;
+            }
+            int fixed = 0;
+            for (Map<String, Object> r : rows) {
+                Object idObj = r.get("id");
+                Object userObj = r.get("user");
+                if (!(idObj instanceof Number) || userObj == null) {
+                    continue;
+                }
+                String user = String.valueOf(userObj).trim();
+                if (user.isEmpty()) {
+                    continue;
+                }
+                String code = personCode(user);
+                if (code == null) {
+                    continue;
+                }
+                // 与取号保存同一套公式与写法：人员代号 + (全局已用最大序号 + 1)，只在为空时写
+                String accountNo = code + (accountRepository.maxSeqByCode(code) + 1);
+                if (accountRepository.updateAccountNoIfBlank(((Number) idObj).longValue(), accountNo) > 0) {
+                    fixed++;
+                }
+            }
+            if (fixed > 0) {
+                log.info("账号编号自动补齐：共补 {} 个", fixed);
+            }
+        } catch (Exception e) {
+            log.error("账号编号自动补齐失败：{}", e.getMessage(), e);
+        }
+    }
+
+    /** 该使用人（房间简称）对应人员的代号（优先「下单员」）；没配代号返回 null */
+    private String personCode(String user) {
+        List<String> list = jdbc.query(
+                "SELECT code FROM lcms_person WHERE short_name = ? " +
+                "ORDER BY (position = '下单员') DESC, id LIMIT 1",
+                (rs, i) -> rs.getString(1), user);
+        if (list.isEmpty() || list.get(0) == null || list.get(0).isBlank()) {
+            return null;
+        }
+        return list.get(0).trim();
     }
 
     /**
