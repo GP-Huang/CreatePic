@@ -10,6 +10,7 @@
 ## 0. 基础
 
 - Spring Boot 3.3.5 / Java 17 / 端口 `8080`
+- **会话超时 7 天**（`server.servlet.session.timeout=7d`，2026-12-04 由默认 30 分钟改来；配合员工「扫码换设备」登录，避免一天重登十几次）。Session 存在**内存**，**重启服务 = 所有设备掉线**（已知取舍，暂不引入 Spring Session JDBC）。
 - SQLite：`./data/app.db`（`JdbcTemplate`）；建表在各 `*Schema` 的 `@PostConstruct`
 - 前端：`src/main/resources/static/**`，纯 HTML/JS，无构建
 - **AI 不主动编译/运行**：不执行 `mvn` / `java -jar` / 启动服务，除非用户明确要求
@@ -35,6 +36,7 @@
   - 详见 [`多租户改造方案.md`](./多租户改造方案.md)：表分类（全局 2 + dxt 快照 5 + 公司级 18）、唯一索引改造清单、三个安全口子（`/lcms/sql.html`、`lcms_status` 全局可改、`zzz` 公开）、身份映射缺口、定时任务写法、S1~S4 分期、迁移与回滚。
   - 已确认约束：`lcms_status` **全局不加 company**；`export_column_label` **加 company**；`/{room}/zzz/*` **保持公开**（客户链接）；`/{room}/kuaidi/*` 将废弃 → `/kuaidi/*`。
   - 前置技术债：当前 `SQLiteDataSource` **无连接池 / 无 WAL / 无 busy_timeout**，改造第一步必须先补。
+  - **已确认需求（未开工）**：商城账号要做成「**每公司各自配置**」的页面 —— 新表 `mall_account`（`company + market` 唯一、密码 AES-256-GCM 加密）+ 页面 `/lcms/mallacct.html` + `MallCredentialService`（DB 优先、回落 yml），约 1.9 天。详见 [`多租户改造-红蓝对抗与最终方案.md` §15](./多租户改造-红蓝对抗与最终方案.md)。
 
 ---
 

@@ -3,6 +3,13 @@ server:
   tomcat:
     # 慢速上传（大文件/手机弱网）时不超时：默认 60s 会导致 SocketTimeoutException 上传失败
     connection-timeout: 1800s
+  servlet:
+    session:
+      # 登录会话 7 天（默认 30 分钟，员工一天要重登十几次；配合「扫码换设备」使用）
+      timeout: 7d
+      cookie:
+        http-only: true
+        same-site: lax
   # 响应压缩：线上 5Mbps 出口下 /api/lcms/order/list 约 414KB 明文 → gzip 后约 35KB
   # （只压响应体，不影响任何业务逻辑；客户端不支持 gzip 时自动跳过）
   compression:
