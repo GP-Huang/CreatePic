@@ -12,6 +12,7 @@ import java.sql.ResultSetMetaData;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -162,9 +163,25 @@ public class SqlController {
                 }
             }
         } else if (isDangerousDdl(kw)) {
-            return "该语句被禁止执行：" + kw.toUpperCase();
+            // 例外：ALTER TABLE ... ADD [COLUMN] 这种“只加列”安全改动（线上→本地同步脚本补列用）
+            if (!"alter".equals(kw) || !isAlterAddColumn(s)) {
+                return "该语句被禁止执行：" + kw.toUpperCase();
+            }
         }
         return null;
+    }
+
+    /**
+     * 只放行「ALTER TABLE t ADD [COLUMN] c [TYPE]」；
+     * RENAME / DROP COLUMN / 改表名 等一律仍禁。
+     */
+    private boolean isAlterAddColumn(String sql) {
+        String s = sql.toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").trim();
+        if (s.endsWith(";")) {
+            s = s.substring(0, s.length() - 1).trim();
+        }
+        return s.matches("^alter table [\"`\\[]?[a-z0-9_]+[\"`\\]]? add( column)? "
+                + "[\"`\\[]?[a-z0-9_]+[\"`\\]]?( [a-z]+(\\(\\s*\\d+(\\s*,\\s*\\d+)?\\s*\\))?)?$");
     }
 
     private boolean isDangerousDdl(String kw) {

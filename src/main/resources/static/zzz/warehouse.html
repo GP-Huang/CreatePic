@@ -31,10 +31,23 @@
   .tab { padding:11px 4px; border:1px solid var(--line); border-radius:11px; background:#fff; color:var(--ink2); font-size:13px; font-weight:700; cursor:pointer; font-family:inherit; }
   .tab.active { background:var(--grad); color:#fff; border-color:transparent; box-shadow:0 6px 16px rgba(34,160,107,.22); }
   .empty { text-align:center; padding:26px 0; color:#9aa0b4; font-size:14px; line-height:1.7; }
-  .search-row { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px; }
+  .search-row { display:grid; grid-template-columns:1fr 1fr auto; gap:8px; margin-bottom:12px; align-items:center; }
   .search-row input { width:100%; padding:11px 12px; border:1px solid var(--line); border-radius:11px; background:#fff; font-size:13px; color:var(--ink); outline:none; font-family:inherit; }
   .search-row input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(34,160,107,.12); }
   .search-row input::placeholder { color:#a6acbe; }
+  /* 一键复制当前列表所有快递单号 */
+  .copy-nos {
+    padding:7px 10px; border:1px solid var(--line); border-radius:9px; background:#fff;
+    color:#9298a8; font-size:12px; font-weight:600; cursor:pointer; white-space:nowrap;
+    font-family:inherit; line-height:1.2;
+  }
+  .copy-nos:active { background:#f4f6fa; }
+  .copy-nos.on { background:#f2faf6; color:#3f9e77; border-color:#dcefe5; }
+  .copy-nos.empty { opacity:.55; }
+  @media (max-width: 480px) {
+    .search-row { grid-template-columns:1fr 1fr; }
+    .copy-nos { grid-column:1 / -1; padding:7px 10px; }
+  }
   .order {
     background:#f1faf5; border:1px solid #d8f0e4; border-left:3px solid var(--accent);
     border-radius:12px; padding:12px 12px 10px; margin-bottom:12px;
@@ -103,6 +116,8 @@
     <div class="search-row" id="pendingSearch">
       <input id="qLeft" placeholder="快递单号 / 订单号" autocomplete="off">
       <input id="qRight" placeholder="取件码 / 产品 / 到货备注" autocomplete="off">
+      <button id="copyNosBtn" class="copy-nos" type="button" onclick="copyVisibleNos()"
+              title="复制当前列表里所有快递单号（每行一个）">复制 0 单</button>
     </div>
     <div id="pendingList"><div class="card"><div class="empty">加载中…</div></div></div>
   </div>
@@ -327,6 +342,7 @@ function baseTimeValue(o) {
 
 function renderPendingList() {
   const box = document.getElementById('pendingList');
+  updateCopyNosBtn();
   if (!pendingOrders.length) {
     box.innerHTML = '<div class="card"><div class="empty">当前没有等待入库的订单 🎉</div></div>';
     return;
@@ -710,6 +726,44 @@ function copyTrackNo(btn) {
   else toast('复制失败，请长按手动复制', 'err');
 }
 
+/** 当前列表（搜索过滤后）的快递单号，按单号去重（同一快递号可能对应多个订单号） */
+function uniqueVisibleNos() {
+  const nos = [];
+  const seen = new Set();
+  pendingFiltered().forEach(o => {
+    const no = String(o.expressNo || '').trim();
+    if (!no || seen.has(no)) return;
+    seen.add(no);
+    nos.push(no);
+  });
+  return nos;
+}
+
+/** 按钮文案跟随当前列表的“去重单号数”：搜索后变成「复制 N 单」 */
+function updateCopyNosBtn() {
+  const btn = document.getElementById('copyNosBtn');
+  if (!btn) return;
+  const n = uniqueVisibleNos().length;
+  btn.textContent = '复制 ' + n + ' 单';
+  btn.classList.toggle('on', n > 0);
+  // 不禁用：0 单时也能点，给个明确提示（禁用后用户会以为按钮坏了）
+  btn.classList.toggle('empty', n === 0);
+}
+
+/**
+ * 一键复制当前列表（搜索过滤之后）所有快递单号：**按单号去重**、每行一个，可直接粘到 Excel / 微信。
+ * 一个快递号可能对应多个订单号，所以条数 ≤ 订单数。
+ */
+function copyVisibleNos() {
+  const nos = uniqueVisibleNos();
+  if (!nos.length) {
+    toast('当前列表没有快递单号', 'err');
+    return;
+  }
+  if (copyText(nos.join('\n'))) toast('已复制 ' + nos.length + ' 个快递单号（已去重），可直接粘贴', 'ok');
+  else toast('复制失败，请手动选择复制', 'err');
+}
+
 /**
  * 快递单号查询：新窗口打开百度搜索（百度结果页自带「物流追踪」卡片，能看到最新一条物流文字）。
  * 弹窗被拦截（window.open 返回 null）时退化为当前页跳转。
@@ -723,22 +777,33 @@ function openTrackSearch(no) {
 }
 
 function copyText(text) {
-  try {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text);
+  const t = String(text == null ? '' : text);
+  if (!t) return false;
+  // 1) Clipboard API：异步失败（权限/失焦）必须回退，否则 toast 说“已复制”其实没写进去
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    try {
+      navigator.clipboard.writeText(t).catch(() => fallbackCopy(t));
       return true;
-    }
-  } catch (_) {}
+    } catch (_) { /* 落回 execCommand */ }
+  }
+  return fallbackCopy(t);
+}
+
+/** 同步回退（textarea + execCommand，兼容 http/无权限的老环境） */
+function fallbackCopy(t) {
   try {
     const ta = document.createElement('textarea');
-    ta.value = text;
+    ta.value = t;
     ta.style.position = 'fixed';
+    ta.style.top = '-1000px';
     ta.style.opacity = '0';
     document.body.appendChild(ta);
+    ta.focus();
     ta.select();
-    document.execCommand('copy');
+    ta.setSelectionRange(0, ta.value.length);
+    const ok = document.execCommand('copy');
     document.body.removeChild(ta);
-    return true;
+    return ok;
   } catch (_) { return false; }
 }
 
@@ -850,6 +915,7 @@ async function submitScan(code, blob) {
     sessionCount += 1;
     renderSessionCount();
     setResultHtml(inboundText(1), 'ok');
+    Scan.sound('ok');   // 本地缓存命中就立即响，不等后端（弱网下也能即扫即响）
     document.getElementById('code').value = '';
   }
   // 乐观更新的回滚（后台说没匹配上/已入库/已录/异常时才回滚，然后重新拉一次真数据）
@@ -893,7 +959,8 @@ async function submitScan(code, blob) {
       setResult('[异常快递]已记录，等待跟单员补单号后自动入库', 'err');
       document.getElementById('code').value = '';
     } else {
-      Scan.sound('ok');
+      // 本地没缓存、或后端确认入库（如缓存过期）时，成功音只响一次
+      if (!optimistic) Scan.sound('ok');
       setResultHtml(inboundText(d.matched || 1), 'ok');
       if (!optimistic) { sessionCount += 1; renderSessionCount(); }
       document.getElementById('code').value = '';
