@@ -55,7 +55,7 @@ function renderNav(active) {
     { key: 'person', href: '/lcms/person.html', name: '人员', icon: '👥' },
     { key: 'status', href: '/lcms/status.html', name: '状态', icon: '🏷️' },
     { key: 'delay', href: '/lcms/delay.html', name: '时间配置', icon: '⏱️' },
-    { key: 'roomctrl', href: '/lcms/roomctrl.html', name: '房间管理', icon: '🏘️' },
+    { key: 'roomctrl', href: '/lcms/roomctrl.html', name: '下单管理', icon: '🏘️' },
     { key: 'sql', href: '/lcms/sql.html', name: 'SQL', icon: '🗄️' }
   ];
   const el = document.getElementById('nav');

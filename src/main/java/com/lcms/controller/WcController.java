@@ -180,7 +180,7 @@ public class WcController {
         return Resp.ok();
     }
 
-    /** 管理页把账号标记为可用且没有编号时，补写「人员代号 + 该使用人有效数」。 */
+    /** 管理页把账号标记为可用且没有编号时，补写「人员代号 + 全局已用最大序号 + 1」（与 LCMS 同口径）。 */
     private void assignAccountNoIfNeeded(WcAccount a) {
         if (!"1".equals(a.getAvailable())) {
             return;
@@ -199,7 +199,20 @@ public class WcController {
         if (p == null || p.getCode() == null || p.getCode().isBlank()) {
             return;
         }
-        repo.updateAccountNo(saved.getId(), p.getCode() + repo.countValidByUser(user));
+        String code = p.getCode().trim();
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            String accountNo = code + (repo.maxSeqByCode(code) + 1);
+            try {
+                if (repo.updateAccountNoIfBlank(saved.getId(), accountNo) > 0) {
+                    log.info("补写 WC 账号编号：id={} accountNo={}", saved.getId(), accountNo);
+                }
+                return;
+            } catch (Exception e) {
+                log.warn("写 WC 账号编号失败（第{}/3次，重算重试）：id={} accountNo={} {}",
+                        attempt, saved.getId(), accountNo, e.getMessage());
+            }
+        }
+        log.error("WC 账号编号连续 3 次写入失败，需人工处理：id={}", saved.getId());
     }
 
     @PostMapping("/api/lcms/wc/delete")

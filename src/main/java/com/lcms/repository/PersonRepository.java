@@ -84,6 +84,21 @@ public class PersonRepository {
         return list.isEmpty() ? null : list.get(0);
     }
 
+    /**
+     * 简称是否已被占用（大小写不敏感；空简称不算占用）。
+     *
+     * <p>不能复用 {@link #findByShortName}：它优先匹配「下单员」，会漏掩跟单员/库管占用的简称。
+     */
+    public boolean existsByShortName(String shortName) {
+        if (shortName == null || shortName.isBlank()) {
+            return false;
+        }
+        Integer c = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM lcms_person WHERE LOWER(short_name) = ?",
+                Integer.class, shortName.trim().toLowerCase(java.util.Locale.ROOT));
+        return c != null && c > 0;
+    }
+
     /** 下一个短代号：现有最大代号 + 1（Excel 列名），无代号时从 A 开始。 */
     public String nextCode() {
         List<String> codes = jdbc.query(

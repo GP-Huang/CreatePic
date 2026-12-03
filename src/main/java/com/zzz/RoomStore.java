@@ -4,8 +4,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Stream;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -24,6 +27,21 @@ import org.springframework.stereotype.Component;
 public class RoomStore {
 
     private static final Logger log = LogManager.getLogger(RoomStore.class);
+
+    /** settings.json 缓存：一次请求里 showXxx() 会被调十几次，避免重复读盘（TTL 2 秒，写时立即失效） */
+    private static final long SETTINGS_TTL_MS = 2000L;
+    private final Map<String, CachedSettings> settingsCache = new ConcurrentHashMap<>();
+
+    /** 缓存条目：data 本身不可变（对外一律返回副本） */
+    private static final class CachedSettings {
+        final Map<String, Object> data;
+        final long at;
+
+        CachedSettings(Map<String, Object> data, long at) {
+            this.data = data;
+            this.at = at;
+        }
+    }
 
     private final Path baseDir;
     private final ObjectMapper objectMapper;
@@ -97,6 +115,26 @@ public class RoomStore {
         if (!Files.exists(text)) {
             Files.writeString(text, "", StandardCharsets.UTF_8);
         }
+        settingsCache.remove(s);   // 新房间：清掉可能的旧缓存
+    }
+
+    /**
+     * 补偿用：删除房间目录（仅在「新增人员时建房成功、入库失败」的回滚路径调用）。
+     * 删除失败只打日志，不影响主流程。
+     */
+    public void deleteQuietly(String room) {
+        try {
+            Path p = roomDir(room);
+            settingsCache.remove(room);   // 房间没了，缓存也清掉
+            if (p == null || !Files.isDirectory(p)) {
+                return;
+            }
+            try (Stream<Path> walk = Files.walk(p)) {
+                walk.sorted(Comparator.reverseOrder()).forEach(f -> f.toFile().delete());
+            }
+        } catch (Exception e) {
+            log.warn("删除房间目录失败：{} {}", room, e.getMessage());
+        }
     }
 
     /** 房间设置文件路径（不存在也不报错） */
@@ -105,8 +143,8 @@ public class RoomStore {
         return p == null ? null : p.resolve("settings.json");
     }
 
-    /** 读取房间设置（无文件返回默认值） */
-    public synchronized Map<String, Object> settings(String room) {
+    /** 房间设置的默认值（14 个开关） */
+    private static Map<String, Object> defaultSettings() {
         Map<String, Object> def = new LinkedHashMap<>();
         def.put("showHideDone", true);
         def.put("showMerchant", false);
@@ -118,20 +156,39 @@ public class RoomStore {
         def.put("showFollower", false);
         def.put("showWarehouse", false);
         def.put("showFudai", false);
-        // 商城页各商城是否可见（默认不显示，需在房间管理页 lcms/roomctrl.html 里逐个勾选打开）
+        // 商城页各商城是否可见（默认不显示）
         def.put("showDxt", false);
         def.put("showFsg", false);
         def.put("showZds", false);
         def.put("showBps", false);
+        return def;
+    }
+
+    /**
+     * 读取房间设置（带 2 秒缓存；<b>始终返回副本</b>，调用方可随意修改后再 saveSettings）。
+     * 无文件 / 解析失败 → 返回默认值。
+     */
+    public synchronized Map<String, Object> settings(String room) {
+        Map<String, Object> def = defaultSettings();
         Path f = settingsFile(room);
-        if (f == null || !Files.exists(f)) {
+        if (f == null) {
+            return def;                       // 房间名非法：不缓存
+        }
+        long now = System.currentTimeMillis();
+        CachedSettings c = settingsCache.get(room);
+        if (c != null && now - c.at < SETTINGS_TTL_MS) {
+            def.putAll(c.data);
+            return def;
+        }
+        if (!Files.exists(f)) {
+            settingsCache.put(room, new CachedSettings(new LinkedHashMap<>(), now));
             return def;
         }
         try {
             Map<String, Object> saved = objectMapper.readValue(f.toFile(), new TypeReference<Map<String, Object>>() {});
-            if (saved != null) {
-                def.putAll(saved);
-            }
+            Map<String, Object> copy = saved == null ? new LinkedHashMap<>() : new LinkedHashMap<>(saved);
+            settingsCache.put(room, new CachedSettings(copy, now));
+            def.putAll(copy);
         } catch (Exception e) {
             log.warn("读取房间设置失败（用默认值）：{}", f, e);
         }
@@ -221,6 +278,7 @@ public class RoomStore {
         Path f = roomDir(s).resolve("settings.json");
         Files.createDirectories(f.getParent());
         objectMapper.writeValue(f.toFile(), settings);
+        settingsCache.remove(s);   // 写完立即失效，下一次读盘拿到最新值
     }
 
     /** 地址不存在 → 404 JSON */

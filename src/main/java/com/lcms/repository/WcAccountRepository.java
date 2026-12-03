@@ -84,6 +84,38 @@ public class WcAccountRepository {
                 accountNo, LocalDateTime.now().format(FMT), id);
     }
 
+    /**
+     * 写账号编号（幂等：只在为空时写，已有编号不覆盖，可重复调用）。
+     * <p>与 LCMS 的 {@code AccountRepository.updateAccountNoIfBlank} 同口径。</p>
+     */
+    public int updateAccountNoIfBlank(Long id, String accountNo) {
+        return jdbc.update("UPDATE lcms_wc_account SET account_no=?, mod_date=? " +
+                        "WHERE id=? AND (account_no IS NULL OR TRIM(account_no) = '')",
+                accountNo, LocalDateTime.now().format(FMT), id);
+    }
+
+    /**
+     * 该人员代号已用的最大编号序号（<b>全局统计，不按 user 过滤</b>）：只统计
+     * {@code account_no = code + 纯数字} 的行。口径与 LCMS 的 {@code AccountRepository.maxSeqByCode} 一致。
+     *
+     * <p>为何必须全局：{@code account_no} 上有<b>全局唯一索引</b>
+     * {@code idx_lcms_wc_account_account_no}，账号被释放后会由别的房间重新取走、编号跟着人走；
+     * 按 {@code user} 统计会重新算出<b>已经用过</b>的编号 → 撞唯一索引 → 编号写不进去。</p>
+     *
+     * <p>用 MAX 而不是 COUNT：不可用 / 已删除的账号不参与计数时，用 COUNT 会让序号回退，同样撞唯一索引。</p>
+     */
+    public int maxSeqByCode(String code) {
+        if (code == null || code.isBlank()) {
+            return 0;
+        }
+        String c = code.trim();
+        Integer max = jdbc.queryForObject(
+                "SELECT IFNULL(MAX(CAST(SUBSTR(TRIM(account_no), ?) AS INTEGER)), 0) FROM lcms_wc_account " +
+                        "WHERE TRIM(account_no) LIKE ? AND SUBSTR(TRIM(account_no), ?) GLOB '[0-9]*'",
+                Integer.class, c.length() + 1, c + "%", c.length() + 1);
+        return max == null ? 0 : max;
+    }
+
     public int countValidByUser(String user) {
         Integer c = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM lcms_wc_account WHERE user = ? AND available = '1'", Integer.class, user);

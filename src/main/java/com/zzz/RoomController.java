@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -52,6 +53,8 @@ public class RoomController {
             m.put("error", "房间号只能包含大小写字母和数字（1~32 位）");
             return ResponseEntity.badRequest().body(m);
         }
+        // 与「人员简称=房间号」口径一致：Windows 目录不区分大小写，统一转小写
+        s = s.toLowerCase(Locale.ROOT);
         if (store.exists(s)) {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("error", "房间已存在: " + s);

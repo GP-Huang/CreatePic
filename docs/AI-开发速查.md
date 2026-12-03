@@ -79,7 +79,7 @@
 11. 管理鉴权：`room.admin-key`（房间/地址）、`/api/admin/login` Session（商城）、`lcms.sql-password`（SQL）。
 12. 报单写库：已跟单 → `order_record` + `lcms_order`（状态「已跟单」，带 `pay_amount / rebate_amount / rebate_rate`）；跟单失败 → 只写 `lcms_order`，状态由前端下拉框给出（默认 `直下商品`，可改 `商城下单`），`product` 必填，**金额三字段保持空**；后端缺 status/product 即报错。金额补算：`OrderRecordRepository.upsert` 前若 `commission` 空/0 且 `payAmount>0 & commissionRate>0` → `实付×率/100` 四舍五入 2 位（不覆盖已有值）。历史数据由 `LcmsSchema.backfillAmounts()` **启动时跑一次** + `AmountBackfillScheduler` **每 5 分钟跑一次**（幂等、只补空值、不覆盖已有值；`lcms_order` 三字段按订单号从 `order_record` 回填，**且只补状态=「已跟单」的订单**——直下商品 / 商城下单 / 商城跟单失败本来就没有返利数据；**并且逐字段要求「目标为空 且 源非空」才更新**，源本身为空（如 FSG 单没匹配到店铺 → 无佣金率/佣金）直接跳过，否则会每 5 分钟重复写同一批空值、日志恒定「补 N 行」），无需手工 SQL。
 13. `lcms_wc_account` 与 `lcms_account` **完全独立**；WC 不写任何订单/报单。
-14. `lcms_wc_account.user` = 房间名（取号只写一次）；`available` 1/0/空 语义同上；`account_no` 唯一，仅 `available=1` 保存时写入 = 人员代号 + 该房间 `available='1'` 数量。LCMS 保存校验：**微信号可空**（填了才查重），微信号/微信密码/A16/手机号/验证码 5 个字段中至少 2 个「去空白后 ≥10 字符」的有效值；导入仍要求微信号必填且唯一。
+14. `lcms_wc_account.user` = 房间名（取号只写一次）；`available` 1/0/空 语义同上；`account_no` 唯一，仅 `available=1` 保存时写入 = **人员代号 + 该代号全局已用最大序号 + 1**（与 LCMS 同口径，见 `WcAccountRepository.maxSeqByCode`；**2026-12-04 由「该房间有效数 + 1」改来**，原 COUNT 写法会回退撞唯一索引）。LCMS 保存校验：**微信号可空**（填了才查重），微信号/微信密码/A16/手机号/验证码 5 个字段中至少 2 个「去空白后 ≥10 字符」的有效值；导入仍要求微信号必填且唯一。
 15. 跟单员页：房间开关 `showFollower` **且** 人员 `position=跟单员`；数据范围 = relations 里的下单员 → `lcms_account.user`；只能改 `is_refunded`（仅允许 1）/ `express_no`+`express_time`+`express_address` / `no_express_reason`+`no_express_time` / `address_changed`+`address_change_result`+`no_change_address_reason` / `arrived`+`pickup_code`+`arrived_remark`+`arrived_image`+`arrived_check_time`（Tab③）+ 自动写 `follower`，**不能改 status**；`is_refunded` 三态（NULL 未填 / 0 不退款 / 1 已退款），状态按 `lcms_status.name` 匹配不写死 id。
     - Tab③ 待办 = 有单号 + 已填 `address_changed` + `scan_express_no` 空 + `arrived` 不是「是」+ 时间（**读配置表 `lcms_follower_delay`，启动时由 `FollowerDelayConfig` 加载一次**：`track_first` 首次=填完单号/下单后 24h；`track_retry` 选过未到货后按 `arrived_check_time` 计 8h）。三个 Tab 的小时数都在 `/lcms/delay.html`（导航「时间配置」，状态与 SQL 之间）编辑，改完**需重启**。
     - Tab② 待办 = 状态 ∈ {已跟单, 直下商品} 且（① 无 `express_no` 且距 `COALESCE(no_express_time, order_time)` 超 `address_first`；或 ② 有 `express_no`、`address_changed` 空、**且 `scan_express_no` 空**）。②里的入库判断是 2026-11 加的：异常快递自动匹配入库（写 `scan_express_no`+`picked_up`）的订单，跟单员从没填过 `address_changed`，不排除就会永远留在 Tab② 做无用功。**Tab① 需退款不看是否入库**（钱的事与货到没到无关）。
@@ -157,6 +157,14 @@
     - **重复行清理（2026-11-07，一次性）**：ZDS 同店名只保留 `id` 最大（最后加入）的一条，其余已删（44 行，161→117，0 重复）；清单存档 `data/_zds_dup_deleted_20261107.txt`。刷新**逐行**，不做同名挑选；客户页仍按 `market+shopName` 去重（保留 id 最大）以防再重复。
     - 日志：`zds 刷新口令完成 共N个, 更新X个(排行榜命中R个, 按productId反查Y), 未匹配Z个, 失败W个`。
 
+29. **人员简称 = 房间号（2026-12-04）**：`lcms_person.short_name` 就是房间地址，**新增人员时后端自动建房**（不再需要到「下单管理」手工建）。
+    - 校验（`PersonController.save`，新增）：简称非空 → `RoomStore.validate()`（`[A-Za-z0-9]{1,32}`）→ **统一转小写**（Windows 目录不分大小写，防 `CXD`/`cxd` 撞同一目录）→ `PersonRepository.existsByShortName()` 查重 → `RoomStore.exists()` 查目录已存在。
+    - **简称创建后不可修改**：编辑时前端 `readOnly`，后端对比原值不同即拒（房间地址已发客户，改名会断链）。
+    - **建房顺序**：`RoomStore.create()` → `repo.insert()`；入库失败调 `RoomStore.deleteQuietly()` 删目录，不留空房间。
+    - `RoomController` 手工建房间也**统一转小写**，与人员口径一致。
+    - **房间功能开关在人员列表页底部的独立「房间配置」区块**（`person.html` 的 `#roomSwitches`，`.sw-room` 一行一个房间：`简称 + 14 个开关`），勾一下即时保存：`POST /api/lcms/person/room-settings` body `{id, field, value}`（`field` 必须是 14 个已知键，白名单校验 `isRoomSwitchField`）。**新增/编辑弹窗里不放开关**；人员卡片本身也不放（保持原样）。
+    - `GET /api/lcms/person/list` 每条人员附带 `roomSettings`（读 `data/room/{简称}/settings.json`，房间不存在为 `null`，列表显示「未建房」）。
+
 ---
 
 ## 3. 改动路径（代码 → 文件 → 必更文档）
@@ -164,6 +172,7 @@
 | 变更 | 必改文件 | 必更文档 |
 |---|---|---|
 | 账号字段 | `LcmsSchema` → `Account` → `AccountRepository`(MAPPER/insert/update) → `AccountImportService`(fieldOf/parseRow) → `AccountExportService` → `account.html` → 模板 xlsx | 手册 3.2 / 7.2；速查 4 |
+| 人员简称（=房间） | `PersonController`(校验+建房+回滚) → `PersonRepository.existsByShortName` → `RoomStore.create/deleteQuietly` → `person.html`；房间开关：`/api/lcms/person/room-settings`（列表平铺勾选即存）；手工建房 `RoomController` | 速查 2.29 / 手册 3.4 / 7.4 |
 | 订单字段 | `LcmsSchema` → `Order` → `OrderRepository` → `OrderController` → `OrderExportService` → `order.html` | 手册 3.3 / 7.3；速查 4 |
 | 取号流程 | `TakeNumberController` → `TakeNumberService` → `AccountRepository` → `OrderRepository` → `ReportService` → `take-number.html` | 手册 8 / 14.1；`取号功能设计.md` |
 | WC 取号 | `WcController` → `WcTakeNumberService` → `WcAccountRepository` → `PersonRepository` → `wc.html` | 手册 3.2.1 / 6.6 / 14.6 |
@@ -380,6 +389,6 @@ GET  /{room}/api/zzz/shops
 ## 10. 章节索引（只读需要的）
 
 - 1 总览 / 页面路由 → 2 配置目录 → 3 数据表
-- 5 房间管理（lcms/roomctrl.html） → 6 房间页 → 7 LCMS → 8 取号
+- 5 下单管理（lcms/roomctrl.html，导航显示名；文件名不变） → 6 房间页 → 7 LCMS → 8 取号
 - 9 商城/三平台 → 10 快递 → 11 生图 → 12 极画
 - 13 接口总表 → 14 状态流转 → 15 排错 → 16 代码地图 → 17 开发与优化

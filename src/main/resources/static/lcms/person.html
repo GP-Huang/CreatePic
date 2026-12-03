@@ -5,6 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>人员管理 - 乐诚管理系统</title>
 <link rel="stylesheet" href="/lcms/style.css">
+<style>
+  /* 房间配置：姓名 / 简称 / 职位 三列定宽对齐（超出省略，悬停看全） */
+  .sw-room{display:flex;flex-wrap:wrap;align-items:center;gap:5px 12px;padding:7px 0;border-bottom:1px dashed var(--line);font-size:12px;}
+  .sw-room:last-child{border-bottom:0;}
+  .sw-room .c{display:inline-block;flex:0 0 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .sw-room .c-name{width:8em;max-width:8em;font-weight:900;color:var(--ink);}
+  .sw-room .c-sn{width:5em;max-width:5em;font-weight:900;color:var(--ink);}
+  .sw-room .c-pos{width:4em;max-width:4em;color:var(--ink2);}
+  .sw-room .chk{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--ink2);white-space:nowrap;cursor:pointer;font-weight:400;}
+  .sw-room .chk input{width:auto;margin:0;cursor:pointer;}
+</style>
 </head>
 <body>
 <div id="nav"></div>
@@ -15,6 +26,10 @@
     <button class="btn ghost" onclick="openAdd()">＋ 新增</button>
   </div>
   <div class="list" id="list"></div>
+
+  <div class="item" style="margin-top:18px">
+    <div id="roomSwitches"></div>
+  </div>
 </div>
 
 <!-- 编辑弹窗 -->
@@ -24,7 +39,10 @@
     <div class="sub2">人员信息 · 上下级关联（竖线分隔）</div>
     <div class="form-grid">
       <div><label class="req">姓名</label><input id="f_name" placeholder="姓名"></div>
-      <div><label>简称（地址名）</label><input id="f_shortName" placeholder="简称"></div>
+      <div><label class="req">简称（地址名）</label>
+        <input id="f_shortName" placeholder="字母或数字，1~32 位" maxlength="32" autocomplete="off">
+        <div id="snTip" style="display:none;color:var(--err);font-size:12px;margin-top:4px">只能包含字母和数字（不支持中文、空格、符号）</div>
+      </div>
       <div class="full"><label class="req">岗位名称</label>
         <select id="f_position">
           <option value="">请选择</option>
@@ -59,7 +77,11 @@ async function openAdd() {
   checkedIds = new Set();
   document.getElementById('modalTitle').textContent = '新增人员';
   document.getElementById('f_name').value = '';
-  document.getElementById('f_shortName').value = '';
+  const snAdd = document.getElementById('f_shortName');
+  snAdd.value = '';
+  snAdd.readOnly = false;
+  snAdd.style.background = '';
+  markShortName();   // 清掉上一次的红框/提示
   document.getElementById('f_position').value = '';
   renderRelationBox();
   openModal('editModal');
@@ -138,6 +160,8 @@ async function load() {
   const nameMap = {};
   allPersons.forEach(p => { nameMap[p.id] = p.name; });
 
+  renderRoomSwitches();   // 房间配置区只依赖 allPersons，先渲染（搜索不影响它）
+
   const el = document.getElementById('list');
   if (!list.length) {
     el.innerHTML = '<div class="empty">暂无人员，点击「＋ 新增」添加</div>';
@@ -167,7 +191,13 @@ function edit(id) {
   checkedIds = new Set(p.relations ? String(p.relations).split('|').filter(Boolean) : []);
   document.getElementById('modalTitle').textContent = '编辑人员';
   document.getElementById('f_name').value = p.name || '';
-  document.getElementById('f_shortName').value = p.shortName || '';
+  const snEdit = document.getElementById('f_shortName');
+  snEdit.value = p.shortName || '';
+  snEdit.readOnly = true;                 // 简称 = 房间地址，创建后不可修改
+  snEdit.style.background = '#f2f3f7';
+  snEdit.style.borderColor = '';          // 老数据即使是中文简称，编辑态也不标红
+  snEdit.style.boxShadow = '';
+  document.getElementById('snTip').style.display = 'none';
   document.getElementById('f_position').value = p.position || '';
   renderRelationBox();
   openModal('editModal');
@@ -179,10 +209,25 @@ async function save() {
   });
   const dropped = pruneRelations();
   if (dropped > 0) toast('已移除 ' + dropped + ' 个岗位不符的关联', false);
+  // 必填拦截：姓名 / 岗位 / （新增时的）简称——不通过就不发请求
+  const nameEl = document.getElementById('f_name');
+  if (!nameEl.value.trim()) { toast('请填写姓名', false); nameEl.focus(); return; }
+  const posEl = document.getElementById('f_position');
+  if (!posEl.value) { toast('请选择岗位', false); posEl.focus(); return; }
+  const snEl = document.getElementById('f_shortName');
+  const sn = snEl.value.trim();
+  if (editId === null) {
+    if (!sn) { toast('请填写简称（将作为房间地址）', false); snEl.focus(); return; }
+    if (!/^[A-Za-z0-9]{1,32}$/.test(sn)) { toast('简称只能包含大小写字母和数字（1~32 位）', false); snEl.focus(); return; }
+    if (allPersons.some(p => (p.shortName || '').toLowerCase() === sn.toLowerCase())) {
+      toast('简称已被使用：' + sn, false); snEl.focus(); return;
+    }
+  }
   const body = {
     id: editId,
     name: document.getElementById('f_name').value.trim(),
-    shortName: document.getElementById('f_shortName').value.trim(),
+    // 提交时再兜一次小写：防止自动填充/输入法绕过 input 事件
+    shortName: editId === null ? sn.toLowerCase() : sn,
     position: document.getElementById('f_position').value,
     relations: Array.from(checkedIds).join('|')
   };
@@ -215,6 +260,90 @@ document.getElementById('f_position').addEventListener('change', () => {
   const dropped = pruneRelations();
   renderRelationBox();
   if (dropped > 0) toast('已移除 ' + dropped + ' 个岗位不符的关联', false);
+});
+
+// 简称（= 房间号）实时校验：输入自动转小写 + 非法字符红框提示
+const SN_RE = /^[A-Za-z0-9]{1,32}$/;
+
+function markShortName() {
+  const el = document.getElementById('f_shortName');
+  const tip = document.getElementById('snTip');
+  const bad = el.value !== '' && !SN_RE.test(el.value);
+  el.style.borderColor = bad ? 'var(--err)' : '';
+  el.style.boxShadow = bad ? '0 0 0 3px rgba(245,87,108,.12)' : '';
+  if (tip) tip.style.display = bad ? 'block' : 'none';
+}
+
+document.getElementById('f_shortName').addEventListener('input', () => {
+  const el = document.getElementById('f_shortName');
+  if (!el.readOnly) {
+    const caret = el.selectionStart;
+    const lower = el.value.toLowerCase();
+    if (lower !== el.value) {
+      el.value = lower;
+      try { el.setSelectionRange(caret, caret); } catch (e) { /* 忽略 */ }
+    }
+  }
+  markShortName();
+});
+
+// 房间功能开关（与后端 RoomStore.settings() 的 14 个键一一对应）
+const ROOM_SWITCHES = [
+  { key: 'showHideDone',     label: '显示快递',   def: true,  tip: '客户能否看到「隐藏已取件/显示已取件」按钮' },
+  { key: 'showMerchant',     label: '显示店铺',   def: false, tip: '客户能否看到合作店铺' },
+  { key: 'showAddress',      label: '地址库',     def: false, tip: '客户能否看到「地址库」按钮' },
+  { key: 'showFile',         label: '文件中转',   def: true,  tip: '客户能否看到「文件中转站」按钮' },
+  { key: 'showTakeNumber',   label: '取号',       def: false, tip: '还需该人员岗位是「下单员」' },
+  { key: 'showWc',           label: 'WC',         def: false, tip: '客户能否看到「WC」按钮' },
+  { key: 'showBrandSummary', label: '汇总品牌名', def: false, tip: '商城页是否显示品牌快跳区' },
+  { key: 'showFollower',     label: '跟单员',     def: false, tip: '还需该人员岗位是「跟单员」' },
+  { key: 'showWarehouse',    label: '库管',       def: false, tip: '还需该人员岗位是「库管」' },
+  { key: 'showFudai',        label: '猛中福袋',   def: false, tip: '客户能否看到「猛中福袋」入口' },
+  { key: 'showDxt',          label: 'DXT',        def: false, tip: '商城页是否显示 DXT 商城' },
+  { key: 'showFsg',          label: 'FSG',        def: false, tip: '商城页是否显示 FSG 商城' },
+  { key: 'showZds',          label: 'ZDS',        def: false, tip: '商城页是否显示 ZDS 商城' },
+  { key: 'showBps',          label: 'BPS',        def: false, tip: '商城页是否显示 BPS 商城' }
+];
+
+/** 房间配置区：把所有有房间的人员（= 房间）平铺一行，开关勾一下即时保存 */
+function renderRoomSwitches() {
+  const box = document.getElementById('roomSwitches');
+  if (!box) return;
+  const rooms = allPersons.filter(p => p.roomSettings);
+  if (!rooms.length) {
+    box.innerHTML = '<div style="color:#9aa0b4;font-size:13px;padding:6px 0">暂无可配置的房间（人员需先设置简称并建房）</div>';
+    return;
+  }
+  box.innerHTML = rooms.map(p => {
+    const chks = ROOM_SWITCHES.map(s => {
+      const on = p.roomSettings[s.key] === true;
+      return '<label class="chk" title="' + esc(s.tip) + '">' +
+        '<input type="checkbox" data-pid="' + p.id + '" data-field="' + s.key + '"' + (on ? ' checked' : '') + '>' +
+        '<span>' + esc(s.label) + '</span></label>';
+    }).join('');
+    return '<div class="sw-room">' +
+      '<span class="c c-name" title="' + esc(p.name || '') + '">' + esc(p.name || '-') + '</span>' +
+      '<span class="c c-sn" title="' + esc(p.shortName || '') + '">' + esc(p.shortName || '-') + '</span>' +
+      '<span class="c c-pos" title="' + esc(p.position || '') + '">' + esc(p.position || '-') + '</span>' +
+      chks + '</div>';
+  }).join('');
+}
+
+/** 房间开关：勾一下即时保存（失败回滚勾选状态） */
+document.getElementById('roomSwitches').addEventListener('change', async e => {
+  const cb = e.target;
+  if (!cb.matches || !cb.matches('input[type=checkbox][data-pid]')) return;
+  const r = await apiPost(API_BASE + '/person/room-settings', {
+    id: Number(cb.dataset.pid),
+    field: cb.dataset.field,
+    value: cb.checked
+  });
+  if (r.ok) {
+    toast('已保存');
+  } else {
+    toast(r.msg || '保存失败', false);
+    cb.checked = !cb.checked;   // 回滚
+  }
 });
 
 load();
