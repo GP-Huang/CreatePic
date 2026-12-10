@@ -32,9 +32,10 @@
 ## 0.1 进行中的架构改造（重要，动手前必读）
 
 - **多租户（公司）改造**：方案已定、**代码未开工**（2026-11-26 定稿）。
-  - 目标：**1 用户 = 1 公司 = 1 套 LCMS（`/lcms/*`）+ 1 套快递入库（`/kuaidi/*`）**；**单域名** `lctrade.site`；**共享一个 `app.db` + 每张公司表加 `company` 列**；文件按 `data/company/{slug}/` 分。
+  - 目标（2026-12-11 更新）：**1 公司 = 1 套 LCMS（`/lcms/*`）+ 1 套快递入库（`/kuaidi/*`）**；**单域名** `lctrade.site`；**共享一个 `app.db` + 每张公司表加 `company` 列**；**页面/接口两级路径 `/{company}/{room}/zzz/*`、`/{company}/{room}/api/zzz/**`**；文件按 `data/{company}/{room}/` 分。
   - 详见 [`多租户改造方案.md`](./多租户改造方案.md)：表分类（全局 2 + dxt 快照 5 + 公司级 18）、唯一索引改造清单、三个安全口子（`/lcms/sql.html`、`lcms_status` 全局可改、`zzz` 公开）、身份映射缺口、定时任务写法、S1~S4 分期、迁移与回滚。
-  - 已确认约束：`lcms_status` **全局不加 company**；`export_column_label` **加 company**；`/{room}/zzz/*` **保持公开**（客户链接）；`/{room}/kuaidi/*` 将废弃 → `/kuaidi/*`。
+  - 已确认约束：`lcms_status` **全局不加 company**；`export_column_label` **加 company**；**一级路径 `/{room}/zzz/*` 直接下线、不做 302 兼容（老客户链接放弃）**；`room` 不再全局唯一 → `(company, short_name)`；`/{room}/kuaidi/*` 将废弃 → `/kuaidi/*`。
+  - **2026-12-11 新增定稿**：①登录链路 `app_user.person_id → lcms_person.position`，登录后直达对应页面（跟单员只能进 `follower.html`），权限**服务端强制**且须同时拦 `/zzz/**` 静态直连；②刷新**按公司独立全表刷新**（每公司切 `TenantContext` + 切各自商城账号 + 会话文件分目录），不做「未过期就跳过」；③**否决**「全局共享店铺/链接」（`mall_shop`+`company_shop`）。详见 [`多租户改造-红蓝对抗与最终方案.md` §17/§18/§19](./多租户改造-红蓝对抗与最终方案.md)，工期重估 **23~26 天**（§21）。
   - 前置技术债：当前 `SQLiteDataSource` **无连接池 / 无 WAL / 无 busy_timeout**，改造第一步必须先补。
   - **已确认需求（未开工）**：商城账号要做成「**每公司各自配置**」的页面 —— 新表 `mall_account`（`company + market` 唯一、密码 AES-256-GCM 加密）+ 页面 `/lcms/mallacct.html` + `MallCredentialService`（DB 优先、回落 yml），约 1.9 天。详见 [`多租户改造-红蓝对抗与最终方案.md` §15](./多租户改造-红蓝对抗与最终方案.md)。
   - **安全前置 S1（2026-12-11 补充，未开工，3~4 天）**：4 个必堵口子 —— ①`/lcms/**`、`/api/lcms/**` 零鉴权（`AdminAuthFilter` 只保护 `/shangcheng/` 与 `/api/{dxt,fsg,zds,bps}/`）②SQL 台 `with/insert/create` 绕过 `ctrl_table` 权限位 ③`lcms_status` 公开可增删改 ④留证图删图路径穿越可删 `app.db`。**不做 S1，加 `company` 列等于装饰。** 详见 [`多租户改造-红蓝对抗与最终方案.md` §16](./多租户改造-红蓝对抗与最终方案.md)。
