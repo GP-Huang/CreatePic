@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>异常快递 - 乐诚管理系统</title>
+<link rel="stylesheet" href="/lcms/style.css">
+</head>
+<body>
+<div id="nav"></div>
+<div class="wrap" style="padding-top:16px">
+  <div class="btn-row" style="margin-top:0;margin-bottom:14px">
+    <button class="btn" onclick="openAdd()">＋ 新增</button>
+    <button class="btn ghost" onclick="exportCsv()">📤 导出</button>
+    <button class="btn ghost" onclick="openColModal()">⚙ 显示字段</button>
+    <div style="display:flex;align-items:center;gap:8px;margin-left:auto;">
+      <input id="missSearch" type="text" placeholder="搜索快递单号/产品/状态/时间"
+             style="width:320px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;outline:none;background:#fff;"
+             oninput="applyFilters()">
+      <button class="btn ghost" onclick="clearAllFilters()">清空筛选</button>
+    </div>
+  </div>
+  <div id="filterInfo" style="display:none;margin:0 0 10px;padding:8px 12px;background:#fff8e6;border:1px solid #ffe2a8;border-radius:10px;font-size:12.5px;color:#8a6100;line-height:1.8"></div>
+  <div class="table-wrap">
+    <table class="acct-table">
+      <thead>
+        <tr id="colRow"></tr>
+        <tr class="filter-row" id="filterRow"></tr>
+      </thead>
+      <tbody id="missBody"></tbody>
+    </table>
+  </div>
+  <div class="pager" id="pager"></div>
+</div>
+
+<!-- 新增 / 编辑 -->
+<div class="modal" id="editModal">
+  <div class="modal-card">
+    <h3 id="modalTitle">新增异常快递</h3>
+    <div class="sub2">对应表 lcms_miss_express（express_no 唯一）</div>
+    <div class="form-grid">
+      <div class="full"><label class="req">快递单号</label><input id="f_expressNo" placeholder="快递单号"></div>
+      <div class="full"><label>产品</label><input id="f_productName" placeholder="填写产品"></div>
+      <div class="full"><label>留证图（文件名，可不填）</label><input id="f_image" placeholder="如 437449de182043a4a24628c064a7253e.jpg"></div>
+      <div><label>记录时间</label><input id="f_createdAt" readonly style="background:#f2f3f8"></div>
+      <div><label>匹配入库时间（空=未匹配）</label><input id="f_updatedAt" readonly style="background:#f2f3f8"></div>
+    </div>
+    <div class="btn-row">
+      <button class="btn ghost" onclick="closeModal('editModal')">取消</button>
+      <button class="btn" onclick="save()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 显示字段（弹窗由 /lcms/cols.js 动态生成） -->
+
+<script src="/lcms/common.js"></script>
+<script src="/lcms/cols.js"></script>
+<script>
+renderNav('miss');
+
+let allRows = [];
+let filtered = [];
+let currentPage = 1;
+const PAGE_SIZE = 50;
+let editId = null;
+
+/** 状态不是字段：updated_at 为空 = 未匹配，有值 = 已被漏单自动匹配入库 */
+function stateOf(r) { return r.updatedAt ? '已匹配入库' : '未匹配'; }
+
+const COLS = [
+  { key: 'id', label: 'ID', text: true },
+  { key: 'expressNo', label: '快递单号', text: true },
+  { key: 'productName', label: '产品', text: true, clip: true },
+  { key: 'createdAt', label: '记录时间', text: true },
+  { key: 'updatedAt', label: '匹配入库时间', text: true },
+  { key: 'image', label: '留证图', img: true },
+  { key: 'state', label: '状态', stateSel: true }
+];
+
+/* ==================== 显示字段（服务端配置 lcms_column_config，page=miss） ==================== */
+let COLS_ALL = COLS;
+
+function applyColConfig() {
+  COLS_ALL = LcmsCols.merged('miss', COLS);
+  // state 是派生列（表里没有这一列），merged 会把它排到最后；
+  // 这里强制挪到「留证图」之前，保证列表里 留证图 显示在 状态 的右侧。
+  const iState = COLS_ALL.findIndex(c => c.key === 'state');
+  const iImg = COLS_ALL.findIndex(c => c.key === 'image');
+  if (iState >= 0 && iImg >= 0 && iState > iImg) {
+    const st = COLS_ALL.splice(iState, 1)[0];   // 先摘出来（在 image 之后，摘除不影响 iImg）
+    COLS_ALL.splice(iImg, 0, st);               // 插回 image 前面
+  }
+}
+
+function visCols() { return COLS_ALL.filter(c => c.show); }
+
+function openColModal() {
+  LcmsCols.openModal('miss', COLS_ALL, () => {
+    applyColConfig();
+    buildTable();
+    renderPage();
+    toast('已保存');
+  });
+}
+
+function buildTable() {
+  let colHtml = '', filterHtml = '';
+  visCols().forEach(c => {
+    colHtml += '<th>' + esc(c.label) + '</th>';
+    if (c.key === 'state') {
+      filterHtml += '<th><select data-k="state"><option value="">全部</option>' +
+        '<option value="未匹配">未匹配</option><option value="已匹配入库">已匹配入库</option></select></th>';
+    } else if (c.text) {
+      filterHtml += '<th><input data-k="' + c.key + '" placeholder="' + esc(c.label) + '" title="按「' + esc(c.label) + '」包含匹配"></th>';
+    } else {
+      filterHtml += '<th></th>';
+    }
+  });
+  colHtml += '<th>操作</th>';
+  filterHtml += '<th></th>';
+  document.getElementById('colRow').innerHTML = colHtml;
+  document.getElementById('filterRow').innerHTML = filterHtml;
+  document.querySelectorAll('#filterRow [data-k]').forEach(el => {
+    el.addEventListener('input', applyFilters);
+    el.addEventListener('change', applyFilters);
+  });
+}
+
+function readFilters() {
+  const f = {};
+  COLS_ALL.forEach(c => {
+    const el = document.querySelector('#filterRow [data-k="' + c.key + '"]');
+    f[c.key] = el ? el.value.trim() : '';
+  });
+  return f;
+}
+
+function matchAll(r, f) {
+  const kw = (document.getElementById('missSearch').value || '').trim().toLowerCase();
+  if (kw) {
+    const hay = [r.expressNo, r.productName, stateOf(r), r.createdAt, r.updatedAt]
+      .map(v => (v == null ? '' : String(v))).join('\n').toLowerCase();
+    if (!kw.split(/\s+/).every(k => hay.includes(k))) return false;
+  }
+  for (const c of COLS_ALL) {
+    const v = f[c.key];
+    if (!v) continue;
+    if (c.key === 'state') {
+      if (stateOf(r) !== v) return false;
+      continue;
+    }
+    const raw = r[c.key] == null ? '' : String(r[c.key]);
+    if (!raw.toLowerCase().includes(v.toLowerCase())) return false;
+  }
+  return true;
+}
+
+function applyFilters() {
+  filtered = allRows.filter(r => matchAll(r, readFilters()));
+  currentPage = 1;
+  renderPage();
+  renderFilterInfo();
+}
+
+function activeFilterTexts() {
+  const list = [];
+  const kw = (document.getElementById('missSearch').value || '').trim();
+  if (kw) list.push('搜索「' + kw + '」');
+  COLS_ALL.forEach(c => {
+    if (!c.show) return;
+    const el = document.querySelector('#filterRow [data-k="' + c.key + '"]');
+    if (!el) return;
+    const v = String(el.value || '').trim();
+    if (v) list.push((c.label || c.key) + ' = ' + v);
+  });
+  return list;
+}
+
+function renderFilterInfo() {
+  const box = document.getElementById('filterInfo');
+  const list = activeFilterTexts();
+  if (!list.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  box.style.display = 'block';
+  box.innerHTML = '当前筛选：<b>' + esc(list.join('　＋　')) + '</b>' +
+    '　（共 ' + filtered.length + ' 条）' +
+    '　<a href="javascript:clearAllFilters()" style="color:#b26a00;font-weight:700">清空全部筛选</a>';
+}
+
+function clearAllFilters() {
+  const el = document.getElementById('missSearch');
+  if (el) el.value = '';
+  document.querySelectorAll('#filterRow [data-k]').forEach(x => { x.value = ''; });
+  applyFilters();
+}
+
+function renderPage() {
+  const total = filtered.length;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  if (currentPage > totalPages) currentPage = totalPages;
+  const start = (currentPage - 1) * PAGE_SIZE;
+  renderBody(filtered.slice(start, start + PAGE_SIZE));
+  document.getElementById('pager').innerHTML =
+    '<button class="btn ghost sm" onclick="goPage(' + (currentPage - 1) + ')"' + (currentPage <= 1 ? ' disabled' : '') + '>‹ 上一页</button>' +
+    '<span class="page-info">第 ' + currentPage + ' / ' + totalPages + ' 页 · 共 ' + total + ' 条</span>' +
+    '<button class="btn ghost sm" onclick="goPage(' + (currentPage + 1) + ')"' + (currentPage >= totalPages ? ' disabled' : '') + '>下一页 ›</button>';
+}
+
+function goPage(p) {
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  if (p < 1 || p > totalPages) return;
+  currentPage = p;
+  renderPage();
+}
+
+function cellHtml(r, c) {
+  if (c.key === 'expressNo') {
+    if (!r.expressNo) return '';
+    return '<a class="track-no" href="javascript:;" data-no="' + esc(r.expressNo) + '" title="点击查询物流（百度）"' +
+      ' onclick="openTrackSearch(this.dataset.no)">' + esc(r.expressNo) + '</a>' +
+      '<button class="tbl-lnk" data-no="' + esc(r.expressNo) + '" title="复制单号" onclick="copyTrackNo(this)">复制</button>';
+  }
+  if (c.key === 'state') {
+    return stateOf(r) === '已匹配入库'
+      ? '<span class="badge ok">已匹配入库</span>'
+      : '<span class="badge warn">未匹配</span>';
+  }
+  if (c.img) {
+    const fileName = r[c.key];
+    if (!fileName) return '<span style="color:#c3c7d4">—</span>';
+    const full = API_BASE + '/file/' + encodeURIComponent(fileName);
+    return '<img class="thumb" loading="lazy" decoding="async" src="/api/lcms/thumb?w=80&src=' + encodeURIComponent(full) + '"' +
+      ' data-full="' + esc(full) + '"' +
+      ' onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src=this.dataset.full;}"' +
+      ' onclick="window.open(this.dataset.full)">';
+  }
+  const text = esc(r[c.key] == null ? '' : r[c.key]);
+  if (c.clip && text) return '<span class="cell-clip" onclick="lcmsShowFullText(this.textContent)">' + text + '</span>';
+  return text;
+}
+
+function renderBody(rows) {
+  const body = document.getElementById('missBody');
+  const cols = visCols();
+  if (!rows.length) {
+    const msg = allRows.length ? '无匹配数据' : '暂无异常快递';
+    body.innerHTML = '<tr><td colspan="' + (cols.length + 1) + '" class="empty">' + msg + '</td></tr>';
+    return;
+  }
+  body.innerHTML = rows.map(r => {
+    let tds = '';
+    cols.forEach(c => { tds += '<td>' + cellHtml(r, c) + '</td>'; });
+    tds += '<td style="white-space:nowrap"><button class="btn ghost sm" onclick="edit(' + r.id + ')">编辑</button> ' +
+      '<button class="btn danger sm" onclick="del(' + r.id + ')">删除</button></td>';
+    return '<tr>' + tds + '</tr>';
+  }).join('');
+}
+
+/* ==================== 数据 ==================== */
+async function loadAll() {
+  const r = await apiGet(API_BASE + '/miss-express/list');
+  allRows = r.ok ? r.data : [];
+  applyFilters();
+}
+
+function openAdd() {
+  editId = null;
+  document.getElementById('modalTitle').textContent = '新增异常快递';
+  document.getElementById('f_expressNo').value = '';
+  document.getElementById('f_productName').value = '';
+  document.getElementById('f_image').value = '';
+  document.getElementById('f_createdAt').value = '';
+  document.getElementById('f_updatedAt').value = '';
+  openModal('editModal');
+}
+
+function edit(id) {
+  const r = allRows.find(x => x.id === id);
+  if (!r) return;
+  editId = id;
+  document.getElementById('modalTitle').textContent = '编辑异常快递 #' + id;
+  document.getElementById('f_expressNo').value = r.expressNo || '';
+  document.getElementById('f_productName').value = r.productName || '';
+  document.getElementById('f_image').value = r.image || '';
+  document.getElementById('f_createdAt').value = r.createdAt || '';
+  document.getElementById('f_updatedAt').value = r.updatedAt || '';
+  openModal('editModal');
+}
+
+async function save() {
+  const expressNo = document.getElementById('f_expressNo').value.trim();
+  if (!expressNo) { toast('快递单号不能为空', false); return; }
+  const body = {
+    id: editId,
+    expressNo: expressNo,
+    productName: document.getElementById('f_productName').value.trim(),
+    image: document.getElementById('f_image').value.trim()
+  };
+  const r = await apiPost(API_BASE + '/miss-express/save', body);
+  if (!r.ok) { toast(r.msg || '保存失败', false); return; }
+  closeModal('editModal');
+  toast('已保存');
+  await loadAll();
+}
+
+async function del(id) {
+  const r = allRows.find(x => x.id === id);
+  if (!r) return;
+  if (!confirm('删除这条异常快递？\n' + r.expressNo + ' / ' + (r.productName || '—'))) return;
+  const res = await apiPost(API_BASE + '/miss-express/delete', { id: id });
+  if (!res.ok) { toast(res.msg || '删除失败', false); return; }
+  toast('已删除');
+  await loadAll();
+}
+
+/** 导出当前筛选结果（CSV，Excel 可直接打开；表里没有图片二进制，只导文件名） */
+function exportCsv() {
+  const cols = visCols().filter(c => !c.img);
+  const head = cols.map(c => c.label || c.key);
+  const lines = [head.join(',')];
+  filtered.forEach(r => {
+    lines.push(cols.map(c => {
+      const v = c.key === 'state' ? stateOf(r) : (r[c.key] == null ? '' : r[c.key]);
+      return '"' + String(v).replace(/"/g, '""') + '"';
+    }).join(','));
+  });
+  const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = '异常快递导出.csv';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  toast('已导出 ' + filtered.length + ' 条 / ' + cols.length + ' 个字段');
+}
+
+/* ==================== 启动 ==================== */
+async function init() {
+  try { await LcmsCols.load('miss'); } catch (e) { /* 用页面默认列 */ }
+  applyColConfig();
+  buildTable();
+  await loadAll();
+}
+
+init();
+</script>
+</body>
+</html>

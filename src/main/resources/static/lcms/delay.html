@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>时间配置 - 乐诚管理系统</title>
+<link rel="stylesheet" href="/lcms/style.css">
+<style>
+  .delay-row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:12px 0; border-bottom:1px dashed var(--line); }
+  .delay-row:last-child { border-bottom:0; }
+  .delay-main { flex:1 1 260px; min-width:220px; }
+  .delay-name { font-size:14px; font-weight:800; color:var(--ink); }
+  .delay-key { font-size:12px; color:#9aa0b4; margin-top:4px; font-family:Consolas,monospace; }
+  .delay-time { font-size:12px; color:#9aa0b4; margin-top:4px; }
+  .delay-hour { display:flex; align-items:center; gap:6px; flex-shrink:0; }
+  .delay-hour input { width:90px; padding:9px 10px; border:1px solid var(--line); border-radius:10px; font-size:15px; text-align:center; background:#fbfbfe; outline:none; font-family:inherit; }
+  .delay-hour input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(109,93,246,.12); background:#fff; }
+  .delay-hour span { font-size:13px; color:var(--ink2); }
+  .tipbar { background:#fff8e6; border:1px solid #ffe4a3; color:#8a6d1d; border-radius:12px; padding:10px 12px; font-size:13px; line-height:1.7; margin-bottom:14px; }
+</style>
+</head>
+<body>
+<div id="nav"></div>
+<div class="wrap" style="padding-top:16px">
+  <div class="card">
+    <h2>⏱️ 跟单时间配置</h2>
+    <div class="tipbar">
+      单位是<b>小时</b>，只能填 <b>0 或正整数</b>（0 = 立即进入待办）。<br>
+      保存后写库，<b>需要重启服务才会生效</b>（启动时读取一次）。
+    </div>
+    <div id="list"><div class="empty">加载中…</div></div>
+  </div>
+</div>
+
+<script src="/lcms/common.js"></script>
+<script>
+renderNav('delay');
+
+const KEY_HINT = {
+  address_first: '需改地址（没有快递单号）',
+  track_first: '需要跟踪（首次）',
+  track_retry: '未到货·派送中 / 改地址失败',
+  track_retry_nextday: '未到货·隔日达',
+  track_retry_48h: '未到货·48 小时档'
+};
+
+async function load() {
+  const r = await apiGet(API_BASE + '/follower-delay');
+  const rows = r.ok ? (r.data || []) : [];
+  const el = document.getElementById('list');
+  if (!rows.length) {
+    el.innerHTML = '<div class="empty">暂无配置（重启服务会自动写入默认值）</div>';
+    return;
+  }
+  el.innerHTML = rows.map(x => {
+    const key = esc(x.config_key);
+    const name = esc(x.config_name || KEY_HINT[x.config_key] || x.config_key);
+    return '<div class="delay-row">' +
+        '<div class="delay-main">' +
+          '<div class="delay-name">' + name + '</div>' +
+          '<div class="delay-key">启用位置：' + key + '</div>' +
+          '<div class="delay-time">插入时间：' + esc(x.created_at || '—') +
+            ' ｜ 更新时间：' + esc(x.updated_at || '—') + '</div>' +
+        '</div>' +
+        '<div class="delay-hour">' +
+          '<input type="number" min="0" step="1" id="h_' + x.id + '" value="' + esc(x.hours) + '">' +
+          '<span>小时</span>' +
+        '</div>' +
+        '<button class="btn sm" onclick="saveRow(' + x.id + ')">保存</button>' +
+      '</div>';
+  }).join('');
+}
+
+async function saveRow(id) {
+  const input = document.getElementById('h_' + id);
+  const raw = (input && input.value || '').trim();
+  if (raw === '') { toast('时间间隔不能为空', false); return; }
+  if (!/^\d+$/.test(raw)) { toast('只能填 0 或正整数', false); return; }
+  const hours = Number(raw);
+  if (hours > 8760) { toast('最大 8760 小时（一年）', false); return; }
+  const r = await apiPost(API_BASE + '/follower-delay/save', { id: id, hours: raw });
+  if (r.ok) {
+    toast('已保存，重启服务后生效');
+    load();
+  } else {
+    toast(r.msg || '保存失败', false);
+  }
+}
+
+load();
+</script>
+</body>
+</html>
