@@ -310,7 +310,7 @@ Authorization: Bearer <token>
 
 - `searchItems(keyword, current, size)`：高佣产品库搜索，过滤 `ad_type != 2`，返回 `shopName`（author_name）、`brand`（shop_name）、`productId`（上游 **`product_id`**，19 位商品 id）、`title`、`commissionRate`（commission_split）、`shareLink`（wechat_url）、`expireTime`。
 - `rankingList(type)`：商品排行榜，按 `author_name + wechat_url` 去重，**`productId` 置空**（排行榜无 id）。
-- `refreshCandidates(keyword)`：店铺口令刷新候选，返回 `shopName / productId / recordId / title / shareLink / expireTime`。
+- `refreshCandidates(keyword)`：店铺口令刷新候选，返回 `shopName / productId / recordId / title / shareLink / expireTime / commissionRate`（**按完整直播间名会返回多个商品**，由调用方按「佣金高 → 失效最晚」挑选）。
 
 > **字段陷阱（2026-10 修正）**：上游 `id` 是**转链记录 id**（每次重新生成口令就变，7 位），`product_id` 才是真正的**商品 id**（19 位）。
 > 早期代码误把 `id` 存进 `shop.productId`，导致「有 pid 就按 id 匹配 → 永远匹配不上」。
@@ -319,9 +319,9 @@ Authorization: Bearer <token>
 
 店铺口令刷新（`com.shangcheng.service.ShopRefreshService`，每 2 小时一次）对 zds 走专用逻辑：
 
-- 有 `productId`（19 位）→ **反查**：`product_id_or_name=<pid>`，取 `product_id` 相等且 `expire_time` 最新的一条；
+- 有 `productId`（19 位）→ **反查**：`product_id_or_name=<pid>`，取 `product_id` 相等里**佣金最高**的一条（佣金相同取 `expire_time` 最新）；
 - 反查无结果 / 无 pid → 按（直播间名 + 标题）匹配：标题归一化相等 → 标题相似度 ≥0.85 且唯一；
-- 仍失败 → 同 `author_name` 的候选里取 `expire_time` 最新的一条（链接是商品级，同直播间任一商品可接受）；
+- 仍失败 → 同 `author_name` 的候选里**按佣金高优先、佣金相同取 `expire_time` 最晚**挑一条（链接是商品级，同直播间任一商品可接受）；
 - 全失败 → `missCount+1`，连续 3 次 → `offline=1`（客户页隐藏），过期超 10 天自动删除。
 
 三平台统一报单编排见 `com.shangcheng.service.ReportService`。

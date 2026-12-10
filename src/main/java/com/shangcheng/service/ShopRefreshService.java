@@ -2,6 +2,7 @@ package com.shangcheng.service;
 
 import com.database.shangcheng.Shop;
 import com.database.shangcheng.ShopRepository;
+import com.shangcheng.bps.service.BpsAuthService;
 import com.shangcheng.dxt.service.DxtAuthService;
 import com.shangcheng.fsg.service.FsgAuthService;
 import com.shangcheng.zds.service.ZdsAuthService;
@@ -21,6 +22,9 @@ import java.util.Set;
 
 /**
  * 店铺口令刷新：每隔 2 小时按平台重新拉取各店铺的口令(shareLink)与失效时间(expireTime)。
+ *
+ * <p>顺序：DXT → FSG → ZDS → BPS。BPS 原本没有刷新（只能在加店那一次抓到 validEndTime），
+ * 口令过期后客户页就永久看不到，所以 2026-12-11 补了 {@link #refreshBps()}。</p>
  */
 @Service
 public class ShopRefreshService {
@@ -44,23 +48,27 @@ public class ShopRefreshService {
     private final DxtAuthService dxtAuthService;
     private final FsgAuthService fsgAuthService;
     private final ZdsAuthService zdsAuthService;
+    private final BpsAuthService bpsAuthService;
 
     public ShopRefreshService(ShopRepository shopRepository,
                               DxtAuthService dxtAuthService,
                               FsgAuthService fsgAuthService,
-                              ZdsAuthService zdsAuthService) {
+                              ZdsAuthService zdsAuthService,
+                              BpsAuthService bpsAuthService) {
         this.shopRepository = shopRepository;
         this.dxtAuthService = dxtAuthService;
         this.fsgAuthService = fsgAuthService;
         this.zdsAuthService = zdsAuthService;
+        this.bpsAuthService = bpsAuthService;
     }
 
-    /** 启动 1 分钟后首次执行，之后每隔 2 小时执行一次 */
+    /** 启动 1 分钟后首次执行，之后每隔 2 小时执行一次（四家商城依次串行） */
     @Scheduled(fixedRate = 2 * 60 * 60 * 1000L, initialDelay = 60 * 1000L)
     public void refreshAll() {
         refreshDxt();
         refreshFsg();
         refreshZds();
+        refreshBps();
         cleanupOfflineShops();
     }
 
@@ -452,6 +460,79 @@ public class ShopRefreshService {
     }
 
     /**
+     * bps 专用刷新：BPS 没有「按店铺查」的接口，只能按直播间名搜一次选品列表；
+     * 命中后取该直播间里 validEndTime 最新的那条（上游佣金为 null、固定 0，无法按佣金比）。
+     * 命中更新 shareLink + expireTime；未命中 missCount+1，连续 3 轮（约 6 小时）后 offline。
+     */
+    private void refreshBps() {
+        List<Shop> shops = shopRepository.findByMarket("bps");
+        if (shops.isEmpty()) {
+            return;
+        }
+        int updated = 0;
+        int miss = 0;
+        int failed = 0;
+        String now = LocalDateTime.now().format(FMT);
+        for (Shop shop : shops) {
+            String name = shop.getShopName();
+            if (isBlank(name)) {
+                log.warn("bps 刷新口令跳过（直播间名为空）id={}", shop.getId());
+                continue;
+            }
+            try {
+                Map<String, Object> hit = hitBps(name);
+                String link = hit == null ? "" : strOf(hit.get("shareLink"));
+                if (isBlank(link)) {
+                    miss++;
+                    shopRepository.markMiss(shop.getId(), OFFLINE_AFTER_MISS, now);
+                    log.warn("bps 刷新口令未匹配 shop={}", name);
+                    continue;
+                }
+                String expire = strOf(hit.get("expireTime"));
+                shopRepository.updateLinkAndExpire(shop.getId(), link,
+                        isBlank(expire) ? shop.getExpireTime() : expire);
+                shopRepository.markHit(shop.getId());
+                updated++;
+            } catch (Exception e) {
+                failed++;
+                log.warn("bps 刷新口令失败 shop={}: {}", name, e.getMessage());
+            }
+        }
+        log.info("bps 刷新口令完成 共{}个, 更新{}个, 未匹配{}个, 失败{}个", shops.size(), updated, miss, failed);
+    }
+
+    /** 按直播间名在 BPS 选品列表里定位：完全同名优先，其次清洗后同名（去标点/emoji） */
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> hitBps(String shopName) {
+        Map<String, Object> res = bpsAuthService.catalog(shopName, null);
+        Object itemsObj = res == null ? null : res.get("items");
+        if (!(itemsObj instanceof List)) {
+            return null;
+        }
+        String target = cleanName(shopName);
+        Map<String, Object> fallback = null;
+        for (Object o : (List<Object>) itemsObj) {
+            if (!(o instanceof Map)) {
+                continue;
+            }
+            Map<String, Object> it = (Map<String, Object>) o;
+            String n = strOf(it.get("shopName"));
+            if (n.equals(shopName)) {
+                return it;
+            }
+            if (fallback == null && !target.isEmpty() && target.equals(cleanName(n))) {
+                fallback = it;
+            }
+        }
+        return fallback;
+    }
+
+    /** Object → String（null 返回空串） */
+    private static String strOf(Object v) {
+        return v == null ? "" : String.valueOf(v);
+    }
+
+    /**
      * 热门榜定位：榜单内同店名（清洗后相等）+ 标题归一化相等 → 同店名 + 标题相似度（≥0.85 且与次优差 ≥0.03）
      * → 该店名在榜单里只有一条时直接用它。定位不到返回 null。
      */
@@ -489,13 +570,13 @@ public class ShopRefreshService {
         return same.size() == 1 ? same.get(0) : null;
     }
 
-    /** zds 定位：product_id 反查 → 标题(一致/相似) → 同直播间名取最新 */
+    /** zds 定位：product_id 反查 → 标题(一致/相似) → 同直播间名按「佣金高 + 失效最晚」挑一条 */
     private Map<String, String> hitZds(Shop shop) {
         // ① product_id 反查（19 位商品 id 作为关键词可精确命中）
         String pid = shop.getProductId();
         if (!isBlank(pid)) {
             List<Map<String, String>> same = zdsAuthService.refreshCandidates(pid.trim());
-            Map<String, String> byPid = latestExpire(filterByProductId(same, pid.trim()));
+            Map<String, String> byPid = bestCandidate(filterByProductId(same, pid.trim()));
             if (byPid != null) {
                 return byPid;
             }
@@ -547,11 +628,13 @@ public class ShopRefreshService {
             }
         }
 
-        // ④ 同直播间名兜底（链接是商品级，同一直播间任一商品都可）→ 取 expire 最新
-        Map<String, String> sameName = latestExpire(filterByShopName(cands, shop.getShopName()));
+        // ④ 同直播间名兜底（链接是商品级，同一直播间任一商品都可）
+        //    按用户口径：佣金高优先，佣金相同取失效时间最晚
+        Map<String, String> sameName = bestCandidate(filterByShopName(cands, shop.getShopName()));
         if (sameName != null) {
-            log.info("zds 刷新口令按直播间名兜底命中 shop={} title={} expire={}",
-                    shop.getShopName(), sameName.get("title"), sameName.get("expireTime"));
+            log.info("zds 刷新口令按直播间名兜底命中 shop={} title={} comm={} expire={}",
+                    shop.getShopName(), sameName.get("title"), sameName.get("commissionRate"),
+                    sameName.get("expireTime"));
             return sameName;
         }
         return null;
@@ -584,21 +667,40 @@ public class ShopRefreshService {
         return list;
     }
 
-    /** 取 expireTime 最新的一条（空值视为最旧） */
-    private static Map<String, String> latestExpire(List<Map<String, String>> cands) {
+    /**
+     * 候选挑选（zds 同一直播间名会搜到多个商品）：
+     * 佣金高优先 → 佣金相同取 expireTime 最晚 → 都没有时保持原顺序第一条。
+     * 佣金缺失（空/非数字）当作最低；expireTime 空值视为最旧。
+     */
+    private static Map<String, String> bestCandidate(List<Map<String, String>> cands) {
         if (cands == null || cands.isEmpty()) {
             return null;
         }
         Map<String, String> best = null;
+        double bestComm = Double.NEGATIVE_INFINITY;
         String bestExp = "";
         for (Map<String, String> c : cands) {
-            String e = c.getOrDefault("expireTime", "");
-            if (best == null || e.compareTo(bestExp) > 0) {
+            double comm = parseCommissionRate(c.get("commissionRate"));
+            String exp = c.getOrDefault("expireTime", "");
+            if (best == null || comm > bestComm || (comm == bestComm && exp.compareTo(bestExp) > 0)) {
                 best = c;
-                bestExp = e;
+                bestComm = comm;
+                bestExp = exp;
             }
         }
         return best;
+    }
+
+    /** 佣金率字符串转数字；空 / 非数字 / 非法一律返回负无穷（视为最低） */
+    private static double parseCommissionRate(String s) {
+        if (s == null || s.isBlank()) {
+            return Double.NEGATIVE_INFINITY;
+        }
+        try {
+            return Double.parseDouble(s.trim());
+        } catch (Exception e) {
+            return Double.NEGATIVE_INFINITY;
+        }
     }
 
     /** 标题归一化后是否一致（去标点/空格/emoji、转小写） */

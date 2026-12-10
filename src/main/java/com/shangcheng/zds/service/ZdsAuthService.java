@@ -132,6 +132,7 @@ public class ZdsAuthService {
             m.put("title", objStr(r.get("title")));
             m.put("shareLink", objStr(r.get("shareLink")));
             m.put("expireTime", objStr(r.get("expireTime")));
+            m.put("commissionRate", objStr(r.get("commissionRate")));
             list.add(m);
         }
         return list;
@@ -189,8 +190,9 @@ public class ZdsAuthService {
     }
 
     /**
-     * 刷新店铺口令：按关键词搜索，返回候选 [{shopName, productId, recordId, title, shareLink, expireTime}]。
+     * 刷新店铺口令：按关键词搜索，返回候选 [{shopName, productId, recordId, title, shareLink, expireTime, commissionRate}]。
      * 注意：上游 id = 转链记录 id（每次重新生成口令会变），product_id 才是真正的商品 id（19 位）。
+     * 同一直播间名会返回多个商品，挑选由调用方按「佣金高 → 失效最晚」决定。
      */
     public List<Map<String, String>> refreshCandidates(String keyword) {
         String token = requireToken();
@@ -212,6 +214,7 @@ public class ZdsAuthService {
                 m.put("title", rec.path("title").asText(""));
                 m.put("shareLink", rec.path("wechat_url").asText(""));
                 m.put("expireTime", trimSeconds(rec.path("expire_time").asText("")));
+                m.put("commissionRate", rec.path("commission_split").asText(""));
                 list.add(m);
             }
         }

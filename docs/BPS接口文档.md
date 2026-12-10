@@ -128,7 +128,7 @@ GET https://api.bpshe.com/mall/klLiveRoomProduct/queryKlLiveRoomProductQdH5Page
 | 返利百分比 | **固定 0%**（上游 `commissionRate` 为 null） |
 | 落库 | `shop` 表 `market='bps'`：`shopName=liveRoomName`、`logo=`**用户在下拉里手选的本地品牌**、`shareLink=miniapp`、`expireTime=validEndTime`、`commissionRate=0` |
 | 品牌 | **绝不自动新建**。上游 `brandName` 常是店铺/达人相关名（如「PRAMY柏瑞美美妆授权号」），不能当品牌用；下拉只列本地 `brand` 表（`market='bps'`），只有当上游名与本地某个品牌**完全一样**时才自动选中，否则留「请选择品牌」等人工选 |
-| 口令刷新 | **不做**（未接入 `ShopRefreshService`） |
+| 口令刷新 | **已接入**（2026-12-11）：`ShopRefreshService.refreshBps()` 每 2 小时把每个店铺的**完整直播间名**当关键词重查一次（复用选品分页 API，无新接口），`liveRoomName` 完全同名 / 清洗后同名 → 取 `validEndTime` 最新一条 → 回写 `shareLink`(`miniapp`) + `expireTime`；未命中 `missCount+1`，3 轮后离线 |
 | 报单 | **已接入**：`ReportService.submitBps/queryBps`（提交订单时自动报，见第 6 节） |
 | 跟单 / 退款反查 | **不做**（`stillFollowing` 暂无 bps 分支） |
 
@@ -164,7 +164,7 @@ GET https://api.bpshe.com/mall/klLiveRoomProduct/queryKlLiveRoomProductQdH5Page
 | 删除报单 | `POST mall/bdOrderReport/removeOrderReportWeb` | 无 | 🔍 接口存在，未接 |
 | 批量退款 | `POST mall/bdOrderReport/refundBatch` | 无 | 🔍 接口存在，未接 |
 | 账号角色 | `GET mall/bdOrderReport/getAccountRoleType` | 无 | 🔍 已实测（当前账号 = 4） |
-| 口令刷新（换新 `miniapp`） | 未知 | 未接入 `ShopRefreshService` | ❌ |
+| 口令刷新（换新 `miniapp`） | 复用 `mall/klLiveRoomProduct/queryKlLiveRoomProductQdH5Page` | `ShopRefreshService.refreshBps` | ✅ 已接入（2026-12-11） |
 | 供应商侧报单 `mall/supOrderReport/*` | 未逆向 | 无 | ❌ |
 
 > 「已实测」= 用仓库里的账号（`2234567890`）真实调用过；报单两项已接入提交链路，其余仅验证/存在。
