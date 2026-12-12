@@ -189,16 +189,20 @@ public class FollowerService {
         return m;
     }
 
-    /** 指定下单员的待办，按账号分组（前端逐个账号处理） */
+    /** 指定下单员的待办，按账号分组（前端逐个账号处理）；personId <= 0 = 全部下单员 */
     public Map<String, Object> orders(String room, Long personId, String tab) {
         Person f = requireFollower(room);
-        if (personId == null) {
-            throw new IllegalArgumentException("请选择下单员");
+        List<Person> subs = subordinates(f);
+        List<String> targetRooms;
+        if (personId == null || personId <= 0) {
+            targetRooms = roomsOf(subs);
+        } else {
+            Person sub = subs.stream()
+                    .filter(p -> p.getId().equals(personId))
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("只能查看自己关联的下单员"));
+            targetRooms = List.of(sub.getShortName().trim());
         }
-        Person sub = subordinates(f).stream()
-                .filter(p -> p.getId().equals(personId))
-                .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("只能查看自己关联的下单员"));
 
         Map<String, Object> m = new LinkedHashMap<>();
         List<String> statusNames;
@@ -216,8 +220,9 @@ public class FollowerService {
             throw new IllegalArgumentException("未知的 Tab：" + tab);
         }
 
-        List<Map<String, Object>> rows = orderRepository.listFollowerPending(
-                List.of(sub.getShortName().trim()), statusNames, cond);
+        List<Map<String, Object>> rows = targetRooms.isEmpty()
+                ? new ArrayList<>()
+                : orderRepository.listFollowerPending(targetRooms, statusNames, cond);
 
         Map<Long, Map<String, Object>> meta = new LinkedHashMap<>();
         Map<Long, List<Map<String, Object>>> grouped = new LinkedHashMap<>();

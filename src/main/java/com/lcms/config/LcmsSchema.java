@@ -48,6 +48,23 @@ public class LcmsSchema {
         jdbc.execute("CREATE INDEX IF NOT EXISTS idx_lcms_account_user ON lcms_account(user)");
         jdbc.execute("CREATE INDEX IF NOT EXISTS idx_lcms_account_douyin ON lcms_account(douyin_no)");
         jdbc.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_lcms_account_account_no ON lcms_account(account_no)");
+
+        // 新增账号模板：字段与「账号导入模板.xlsx」的 7 列一致（使用人/青少年/可用性/原因/截图不进模板）
+        jdbc.execute("CREATE TABLE IF NOT EXISTS lcms_account_template (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                "name TEXT NOT NULL, " +
+                "douyin_no TEXT, " +
+                "phone TEXT, " +
+                "email TEXT, " +
+                "verify_link TEXT, " +
+                "password TEXT, " +
+                "account_source TEXT, " +
+                "login_method TEXT, " +
+                "used_count INTEGER NOT NULL DEFAULT 0, " +
+                "sort_no INTEGER NOT NULL DEFAULT 0, " +
+                "created_at TEXT, " +
+                "updated_at TEXT)");
+        jdbc.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_lcms_account_template_name ON lcms_account_template(name)");
         // 老库补列：取号地址（随机地址||||附近地址||||小区地址，首次生成后固定不变）
         List<String> accountCols = jdbc.query("PRAGMA table_info(lcms_account)", (rs, i) -> rs.getString("name"));
         if (!accountCols.contains("take_address")) {

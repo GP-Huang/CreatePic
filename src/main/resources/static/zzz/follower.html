@@ -298,7 +298,7 @@ function renderPersonBar() {
   }
   bar.style.display = 'flex';
   const cur = sel.value;
-  sel.innerHTML = persons.map(p =>
+  sel.innerHTML = '<option value="0">全部</option>' + persons.map(p =>
     '<option value="' + p.id + '">' + esc(p.name) + (p.shortName ? '（' + esc(p.shortName) + '）' : '') + '</option>'
   ).join('');
   if (cur && persons.some(p => String(p.id) === cur)) {

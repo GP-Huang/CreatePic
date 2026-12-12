@@ -55,6 +55,43 @@
   .chk-field{display:flex;align-items:center;gap:9px;padding:6px 2px;font-size:13.5px;font-weight:400;margin:0;cursor:pointer;}
   .chk-field input[type=checkbox]{width:15px;height:15px;min-width:15px;flex:0 0 auto;margin:0;padding:0;}
   .chk-field span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+
+  /* ===== 新增账号：右侧模板面板 ===== */
+  #addCard{display:flex;flex-direction:column;max-height:88vh;}
+  #addCard.wide{max-width:1000px;}
+  #addCard .md-head{display:flex;align-items:flex-start;gap:10px;}
+  #addCard .md-head .tt{flex:1;min-width:0;}
+  #addCard .md-x{width:32px;height:32px;border:0;border-radius:9px;background:#f2f3f8;color:#8d93a8;font-size:20px;line-height:1;cursor:pointer;flex-shrink:0;font-weight:700;}
+  #addCard .md-x:hover{background:#e6e8f2;color:var(--ink);}
+  #addCard .tpl-btn{margin:0;padding:7px 12px;font-size:13px;border-radius:9px;background:#fff;color:var(--accent);border:1px solid #d9d6ff;box-shadow:none;font-weight:700;cursor:pointer;flex-shrink:0;}
+  #addCard .tpl-btn.on{background:var(--grad);color:#fff;border-color:transparent;}
+  #addCard .md-body{display:flex;gap:14px;flex:1;min-height:0;}
+  #addCard .md-main{flex:1;min-width:0;overflow-y:auto;padding-right:4px;}
+  #addCard .tpl-pane{display:none;width:268px;flex-shrink:0;border:1px solid var(--line);border-radius:14px;background:#fbfbff;padding:12px;overflow-y:auto;}
+  #addCard .tpl-pane.show{display:block;}
+  #addCard .tpl-head{display:flex;align-items:center;gap:8px;}
+  #addCard .tpl-head h4{flex:1;font-size:13px;font-weight:900;}
+  #addCard .tpl-new{margin:0;padding:5px 10px;font-size:12px;border-radius:8px;background:#eef0ff;color:var(--accent);border:1px solid #dcd9ff;box-shadow:none;font-weight:700;cursor:pointer;flex-shrink:0;}
+  #addCard .tpl-new:hover{background:#e4e6ff;}
+  #addCard .tpl-hint{font-size:11.5px;color:#9aa0b4;margin:4px 0 8px;line-height:1.6;}
+  #addCard .tpl-item{border:1px solid var(--line);border-radius:11px;background:#fff;padding:9px 10px;margin-bottom:8px;cursor:pointer;}
+  #addCard .tpl-item:hover{border-color:#cfd2f5;}
+  #addCard .tpl-item.active{border-color:var(--accent);box-shadow:0 4px 14px rgba(109,93,246,.14);}
+  #addCard .tpl-top{display:flex;align-items:center;gap:6px;}
+  #addCard .tpl-name{flex:1;min-width:0;font-size:13.5px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  #addCard .tpl-mini{margin:0;padding:3px 7px;font-size:11.5px;border-radius:7px;background:#f2f3f8;color:var(--ink2);border:0;box-shadow:none;font-weight:700;cursor:pointer;flex-shrink:0;}
+  #addCard .tpl-mini:hover{background:#e6e8f2;color:var(--ink);}
+  #addCard .tpl-edit{display:none;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);}
+  #addCard .tpl-item.editing{cursor:default;}
+  #addCard .tpl-item.editing .tpl-edit{display:block;}
+  #addCard .tpl-edit input{padding:7px 9px;font-size:12.5px;border-radius:8px;}
+  #addCard .tpl-edit .row{display:flex;gap:6px;margin-top:6px;}
+  #addCard .tpl-edit .row .btn{flex:1;padding:7px 0;font-size:12px;border-radius:8px;}
+  #addCard .tpl-newbox{display:none;background:#fff;border:1px solid #dcd9ff;border-radius:11px;padding:9px;margin-top:6px;}
+  #addCard .tpl-newbox.show{display:block;}
+  #addCard .tpl-newbox input{padding:8px;font-size:12.5px;border-radius:8px;}
+  #addCard .tpl-newbox .row{display:flex;gap:6px;margin-top:7px;}
+  #addCard .tpl-newbox .row .btn{flex:1;padding:7px 0;font-size:12px;border-radius:8px;}
 </style>
 </head>
 <body>
@@ -88,23 +125,72 @@
   <div class="pager" id="pager"></div>
 </div>
 
+<!-- 新增账号（只填「账号导入模板.xlsx」的 7 列；右侧可加载模板） -->
+<div class="modal" id="addModal">
+  <div class="modal-card" id="addCard">
+    <div class="md-head">
+      <div class="tt">
+        <h3>新增账号</h3>
+        <div class="sub2">抖音账号信息管理</div>
+      </div>
+      <button class="tpl-btn" id="tplBtn" onclick="toggleTplPane()" type="button">📋 模板</button>
+      <button class="md-x" onclick="closeModal('addModal')" title="关闭" type="button">×</button>
+    </div>
+    <div class="md-body">
+      <div class="md-main">
+        <div class="form-grid">
+          <div><input id="a_douyinNo" placeholder="抖音号"></div>
+          <div><input id="a_phone" placeholder="手机号"></div>
+          <div><input id="a_email" placeholder="邮箱号（需含 @）"></div>
+          <div><input id="a_verifyLink" placeholder="验证码链接（http 地址）"></div>
+          <div><input id="a_password" placeholder="密码"></div>
+          <div><input id="a_accountSource" placeholder="账号来源（必填）"></div>
+          <div class="full"><input id="a_loginMethod" placeholder="账号登陆方式，如：在(抖音商城)通过手机号验证码登陆"></div>
+        </div>
+      </div>
+
+      <aside class="tpl-pane" id="tplPane">
+        <div class="tpl-head">
+          <h4>模板</h4>
+          <button class="tpl-new" onclick="openTplNew()" type="button">＋ 新增模板</button>
+        </div>
+        <div class="tpl-hint">点模板名字 → 直接填入左边表单</div>
+        <div id="tplList"></div>
+        <div class="tpl-newbox" id="tplNewBox">
+          <input id="tplNewName" placeholder="模板名称" maxlength="20">
+          <div class="row">
+            <button class="btn ghost sm" onclick="cancelTplNew()" type="button">取消</button>
+            <button class="btn sm" onclick="saveTplNew()" type="button">保存</button>
+          </div>
+        </div>
+      </aside>
+    </div>
+    <div class="btn-row">
+      <button class="btn ghost" onclick="closeModal('addModal')">取消</button>
+      <button class="btn" onclick="saveAdd()">新增</button>
+    </div>
+  </div>
+</div>
+
 <!-- 编辑弹窗 -->
 <div class="modal" id="editModal">
   <div class="modal-card">
-    <h3 id="modalTitle">新增账号</h3>
+    <h3 id="modalTitle">编辑账号</h3>
     <div class="sub2">抖音账号信息管理</div>
     <div class="form-grid">
-      <div><label>抖音号</label><input id="f_douyinNo" placeholder="抖音号"></div>
-      <div><label>手机号</label><input id="f_phone" placeholder="手机号"></div>
-      <div><label class="req">账号来源</label><input id="f_accountSource" placeholder="账号来源（必填）"></div>
-      <div><label>邮箱号 <span style="color:#e05260">(需含 @)</span></label><input id="f_email" placeholder="xxx@xx.com"></div>
-      <div><label>密码</label><input id="f_password" placeholder="密码"></div>      <div class="full"><label>账号登陆方式</label><input id="f_loginMethod" placeholder="如：在(抖音商城)通过手机号验证码登陆"></div>      <div><label>使用人</label><input id="f_user" placeholder="使用人"></div>
-      <div><label>青少年模式密码</label><input id="f_teenPassword" placeholder="青少年模式密码"></div>
+      <div><label>抖音号</label><input id="f_douyinNo"></div>
+      <div><label>手机号</label><input id="f_phone"></div>
+      <div><label class="req">账号来源</label><input id="f_accountSource"></div>
+      <div><label>邮箱号 <span style="color:#e05260">(需含 @)</span></label><input id="f_email"></div>
+      <div><label>密码</label><input id="f_password"></div>
+      <div class="full"><label>账号登陆方式</label><input id="f_loginMethod" placeholder="如：在(抖音商城)通过手机号验证码登陆"></div>
+      <div><label>使用人</label><input id="f_user"></div>
+      <div><label>青少年模式密码</label><input id="f_teenPassword"></div>
       <div class="full"><label>验证码链接 <span style="color:#888">(http 地址)</span></label><input id="f_verifyLink" placeholder="https://..."></div>
       <div><label>账号是否可用</label>
         <select id="f_available"><option value="">请选择</option><option value="1">是</option><option value="0">否</option></select>
       </div>
-      <div><label class="req" id="reasonLabel">不可用原因</label><input id="f_unavailableReason" placeholder="不可用原因"></div>
+      <div><label class="req">不可用原因</label><input id="f_unavailableReason"></div>
       <div class="full"><label>不可用截图 <span style="color:#888">(可选)</span></label>
         <input type="file" id="f_image" accept="image/*">
         <img class="img-preview hidden" id="f_imagePreview">
@@ -232,15 +318,36 @@ if (accountSearchInput) {
 function openAdd() {
   editId = null;
   imageName = '';
-  document.getElementById('modalTitle').textContent = '新增账号';
-  clearForm();
-  openModal('editModal');
+  ['a_douyinNo','a_phone','a_email','a_verifyLink','a_password','a_accountSource','a_loginMethod']
+    .forEach(id => document.getElementById(id).value = '');
+  tplActiveId = 0;
+  document.getElementById('tplNewBox').classList.remove('show');
+  openModal('addModal');
+  if (document.getElementById('tplPane').classList.contains('show')) {
+    loadTemplates();          // 面板开着就顺手刷新一次
+  }
 }
 
-function clearForm() {
-  ['f_douyinNo','f_phone','f_email','f_password','f_loginMethod','f_user','f_teenPassword','f_verifyLink','f_available','f_unavailableReason','f_accountSource'].forEach(id =>
-    document.getElementById(id).value = '');
-  clearImage();
+/** 新增：只有导入模板的 7 个字段 */
+async function saveAdd() {
+  const body = {
+    douyinNo: document.getElementById('a_douyinNo').value.trim(),
+    phone: document.getElementById('a_phone').value.trim(),
+    email: document.getElementById('a_email').value.trim(),
+    verifyLink: document.getElementById('a_verifyLink').value.trim(),
+    password: document.getElementById('a_password').value,
+    accountSource: document.getElementById('a_accountSource').value.trim(),
+    loginMethod: document.getElementById('a_loginMethod').value.trim()
+  };
+  if (!body.accountSource) { toast('账号来源必填', false); document.getElementById('a_accountSource').focus(); return; }
+  const r = await apiPost(API_BASE + '/account/save', body);
+  if (r.ok) {
+    toast('已新增');
+    closeModal('addModal');
+    loadAll();
+  } else {
+    toast(r.msg || '新增失败', false);
+  }
 }
 
 function clearImage() {
@@ -673,6 +780,158 @@ async function save() {
   } else {
     toast(r.msg || '保存失败', false);
   }
+}
+
+/* ---------- 新增账号模板（📋 模板） ---------- */
+const TPL_INPUT = {
+  douyinNo: 'a_douyinNo', phone: 'a_phone', email: 'a_email',
+  verifyLink: 'a_verifyLink', password: 'a_password',
+  accountSource: 'a_accountSource', loginMethod: 'a_loginMethod'
+};
+const TPL_KEYS = Object.keys(TPL_INPUT);
+
+let acctTemplates = [];
+let tplActiveId = 0;
+
+function toggleTplPane() {
+  const pane = document.getElementById('tplPane');
+  const on = !pane.classList.contains('show');
+  pane.classList.toggle('show', on);
+  document.getElementById('tplBtn').classList.toggle('on', on);
+  document.getElementById('addCard').classList.toggle('wide', on);
+  if (on) loadTemplates();
+}
+
+async function loadTemplates() {
+  try {
+    const r = await apiGet(API_BASE + '/account-template/list');
+    acctTemplates = (r && r.data) || [];
+  } catch (e) {
+    acctTemplates = [];
+    toast('模板加载失败', false);
+  }
+  renderTemplates();
+}
+
+function renderTemplates() {
+  const box = document.getElementById('tplList');
+  if (!acctTemplates.length) {
+    box.innerHTML = '<div style="font-size:12px;color:#9aa0b4;padding:6px 2px">还没有模板</div>';
+    return;
+  }
+  box.innerHTML = acctTemplates.map(t =>
+    '<div class="tpl-item' + (t.id === tplActiveId ? ' active' : '') + '" data-id="' + t.id + '">' +
+      '<div class="tpl-top">' +
+        '<span class="tpl-name">' + esc(t.name) + '</span>' +
+        '<button class="tpl-mini" data-act="edit" type="button">改</button>' +
+        '<button class="tpl-mini" data-act="del" type="button">删</button>' +
+      '</div>' +
+      '<div class="tpl-edit">' +
+        '<input class="f-name" value="' + esc(t.name) + '" maxlength="20" placeholder="模板名称">' +
+        '<div class="row">' +
+          '<button class="btn ghost sm" data-act="overwrite" type="button">用当前表单覆盖</button>' +
+          '<button class="btn sm" data-act="ok" type="button">保存</button>' +
+        '</div>' +
+      '</div>' +
+    '</div>'
+  ).join('');
+
+  box.querySelectorAll('.tpl-item').forEach(el => {
+    const id = Number(el.dataset.id);
+    el.addEventListener('click', e => {
+      const act = e.target.dataset ? e.target.dataset.act : null;
+      if (act) { e.stopPropagation(); onTplAct(act, id, el); return; }
+      if (el.classList.contains('editing')) return;
+      applyTemplate(id);
+    });
+  });
+}
+
+/** 当前新增表单的 7 个字段 */
+function readAddForm() {
+  const o = {};
+  TPL_KEYS.forEach(k => {
+    const v = document.getElementById(TPL_INPUT[k]).value;
+    o[k] = k === 'password' ? v : v.trim();
+  });
+  return o;
+}
+
+/** 点模板名字：把模板的值填进新增表单 */
+function applyTemplate(id) {
+  const t = acctTemplates.find(x => x.id === id);
+  if (!t) return;
+  TPL_KEYS.forEach(k => { document.getElementById(TPL_INPUT[k]).value = t[k] || ''; });
+  tplActiveId = id;
+  renderTemplates();
+  toast('已加载模板「' + t.name + '」');
+  apiPost(API_BASE + '/account-template/used?id=' + id).catch(() => {});
+}
+
+function onTplAct(act, id, el) {
+  const t = acctTemplates.find(x => x.id === id);
+  if (!t) return;
+  if (act === 'edit') {
+    el.classList.add('editing');
+    el.querySelector('.f-name').focus();
+    return;
+  }
+  if (act === 'del') {
+    if (!confirm('删除模板「' + t.name + '」？')) return;
+    apiPost(API_BASE + '/account-template/delete?id=' + id).then(r => {
+      if (r && r.ok) {
+        acctTemplates = acctTemplates.filter(x => x.id !== id);
+        if (tplActiveId === id) tplActiveId = 0;
+        renderTemplates();
+        toast('已删除');
+      } else {
+        toast((r && r.msg) || '删除失败', false);
+      }
+    });
+    return;
+  }
+  if (act === 'overwrite' || act === 'ok') {
+    const nm = el.querySelector('.f-name').value.trim();
+    if (!nm) { toast('模板名称不能为空', false); el.querySelector('.f-name').focus(); return; }
+    const body = Object.assign({ id: id, name: nm }, readAddForm());
+    apiPost(API_BASE + '/account-template/save', body).then(r => {
+      if (r && r.ok) {
+        el.classList.remove('editing');
+        loadTemplates();
+        toast('已保存');
+      } else {
+        toast((r && r.msg) || '保存失败', false);
+      }
+    });
+  }
+}
+
+function openTplNew() {
+  const box = document.getElementById('tplNewBox');
+  box.classList.add('show');
+  const inp = document.getElementById('tplNewName');
+  inp.value = '';
+  inp.focus();
+}
+function cancelTplNew() {
+  document.getElementById('tplNewBox').classList.remove('show');
+}
+
+/** 把当前新增表单存成新模板 */
+function saveTplNew() {
+  const nm = document.getElementById('tplNewName').value.trim();
+  if (!nm) { toast('请填模板名称', false); document.getElementById('tplNewName').focus(); return; }
+  const f = readAddForm();
+  if (!f.accountSource && !f.douyinNo) { toast('先填「抖音号」或「账号来源」再存模板', false); return; }
+  apiPost(API_BASE + '/account-template/save', Object.assign({ name: nm }, f)).then(r => {
+    if (r && r.ok) {
+      cancelTplNew();
+      loadTemplates();
+      toast('已存为模板「' + nm + '」');
+    } else {
+      toast((r && r.msg) || '保存失败', false);
+    }
+  });
 }
 
 async function del(id) {
